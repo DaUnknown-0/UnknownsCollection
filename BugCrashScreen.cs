@@ -12,8 +12,13 @@
  *   2. BLUE SCREEN (BlueSeconds): a sad face, "collecting info", a percentage that jumps up.
  *   3. REBOOT: a BIOS screen with a six character recovery code that flickers (characters glitch and swap for a
  *      moment). Type it before the time runs out (letters and digits, Backspace deletes, a wrong code starts over).
- *   4. RESULT: rebooting, or "boot failed" -> BugCrash votes Skip for this player once the voting is open.
- * A screen-space canvas on top of everything; while it runs the game's buttons take no clicks and the chat is shut.
+ *   4. RESULT: rebooting, or "boot failed" -> BugCrash votes Skip for this player once the voting is open. The result
+ *      is reported at once (BugCrash.SendResult), and the screen then holds for ResultSeconds plus a random 0..ExtraHoldMax.
+ * The living Bug (watch mode) types no code: after the blue screen it sees a monitor in the same BIOS style with every
+ * other crashed player and their status (typing, rebooted, failed) and the reboot timer; it closes after the reboot
+ * time plus ResultSeconds plus its own random hold, and it never owes a Skip vote.
+ * A screen-space canvas on top of everything; while it runs (result included) the game's buttons take no clicks and
+ * the chat is shut.
  * Only ASCII and Latin-1 text (TMP's default font).
  *
  * Music (User 2026-11-06: the meeting music shall go quiet for a moment as well): during the glitch and the blue screen
@@ -61,21 +66,38 @@ namespace UnknownsCollection {
 
         private static readonly System.Random rng = new System.Random();
 
+        // Upper bound of the random extra hold after the result (BugCrash adds it to the host's show time).
+        internal const float ExtraHoldMax = 8f;
+
         internal static bool Active => phase != Phase.Off;
-        private static bool Blocking => phase != Phase.Off && phase != Phase.Result;
+        // The whole show blocks, the result hold included: the extra hold must look the same for everyone.
+        private static bool Blocking => phase != Phase.Off;
 
         private static string Tr(string key, params object[] args) => UCLocalization.Tr("uc.ui.bug.crash." + key, args);
 
         // Lobby easter egg (UCBluescreenEgg): the same show without consequences, a failed reboot owes no Skip vote.
         private static bool lobbyGag;
 
-        internal static void Play(float seconds, bool gag = false) {
+        // Watch mode: the living Bug sees the others' reboot status instead of typing a code.
+        private static bool watching;
+        internal static bool Watching => watching && Active;
+        private static readonly List<byte> roster = new List<byte>();
+        private static readonly Dictionary<byte, string> rosterNames = new Dictionary<byte, string>();
+        private static readonly Dictionary<byte, int> rosterState = new Dictionary<byte, int>();   // 0 typing, 1 ok, 2 failed
+        private static TextMeshProUGUI watchLeft, watchRight;
+        private static bool watchDirty;
+
+        private static float ExtraHold() => (float)(rng.NextDouble() * ExtraHoldMax);
+
+        internal static void Play(float seconds, bool gag = false, bool watch = false) {
             try {
                 if (Active) return;
                 lobbyGag = gag;
+                watching = watch && !gag;
                 var hud = HudManager.Instance;
                 if (hud == null) return;
                 rebootSeconds = Mathf.Max(3f, seconds);
+                if (watching) BuildRoster();
                 phase = Phase.Capture;
                 CloseChat();
                 hud.StartCoroutine(CaptureThenStart().WrapToIl2Cpp());
@@ -108,6 +130,11 @@ namespace UnknownsCollection {
 
         internal static void Close() {
             phase = Phase.Off;
+            watching = false;
+            roster.Clear();
+            rosterNames.Clear();
+            rosterState.Clear();
+            watchLeft = watchRight = null;
             try { if (root != null) UnityEngine.Object.Destroy(root); } catch { }
             root = null;
             FreeGlitch();
@@ -214,8 +241,11 @@ namespace UnknownsCollection {
             switch (phase) {
                 case Phase.Glitch: TickGlitch(); break;
                 case Phase.Blue: TickBlue(); break;
-                case Phase.Reboot: TickReboot(); break;
-                case Phase.Result: if (Time.time >= closeAt) Close(); break;
+                case Phase.Reboot: if (watching) TickWatch(); else TickReboot(); break;
+                case Phase.Result:
+                    if (Time.time >= closeAt) { Close(); break; }
+                    if (watching && watchDirty) RenderWatch();
+                    break;
             }
         }
 
@@ -344,6 +374,14 @@ namespace UnknownsCollection {
             blueLayer.SetActive(false);
             biosLayer.SetActive(true);
             UnhushMusic();
+            rebootLeft = rebootSeconds;
+            if (watching) {
+                biosStatus.text = "";
+                watchDirty = true;
+                RenderWatch();
+                UnknownsCollectionPlugin.Logger?.LogInfo($"[Bug] crash monitor, {roster.Count} players, {rebootSeconds:0} s.");
+                return;
+            }
             var sb = new System.Text.StringBuilder(CodeLength);
             for (int i = 0; i < CodeLength; i++) sb.Append(CodeChars[rng.Next(CodeChars.Length)]);
             code = sb.ToString();
@@ -407,9 +445,85 @@ namespace UnknownsCollection {
             return sb.ToString();
         }
 
+        // ---- watch mode (the living Bug) ----
+        private static void BuildRoster() {
+            roster.Clear();
+            rosterNames.Clear();
+            rosterState.Clear();
+            var me = PlayerControl.LocalPlayer;
+            foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
+                try {
+                    if (p == null || p.Data == null || p.Data.IsDead || p.Data.Disconnected) continue;
+                    if (me != null && p.PlayerId == me.PlayerId) continue;
+                    roster.Add(p.PlayerId);
+                    rosterNames[p.PlayerId] = CleanName(p.Data.PlayerName);
+                    rosterState[p.PlayerId] = 0;
+                } catch { }
+            }
+        }
+
+        // Names go into rich text: no tags from a player's name.
+        private static string CleanName(string name) {
+            if (string.IsNullOrEmpty(name)) return "?";
+            return name.Replace("<", "").Replace(">", "");
+        }
+
+        // A reported result (already checked by BugCrash: the sender is the reported player).
+        internal static void WatchResult(byte playerId, bool ok) {
+            if (!Watching || !rosterState.TryGetValue(playerId, out int s) || s != 0) return;
+            rosterState[playerId] = ok ? 1 : 2;
+            watchDirty = true;
+        }
+
+        private static void TickWatch() {
+            rebootLeft -= Time.deltaTime;
+            if (rebootLeft <= 0f) { FinishWatch(); return; }
+            if (watchDirty) RenderWatch();
+            if (biosTime != null) {
+                biosTime.text = Tr("time", Mathf.CeilToInt(rebootLeft));
+                biosTime.color = rebootLeft > 3f || Mathf.Repeat(Time.time, 0.5f) < 0.3f ? BiosGrey : Bad;
+            }
+        }
+
+        private static void RenderWatch() {
+            watchDirty = false;
+            if (watchLeft == null || watchRight == null) return;
+            int half = (roster.Count + 1) / 2;
+            var left = new System.Text.StringBuilder();
+            var right = new System.Text.StringBuilder();
+            for (int i = 0; i < roster.Count; i++) {
+                byte id = roster[i];
+                rosterState.TryGetValue(id, out int s);
+                rosterNames.TryGetValue(id, out string name);
+                string status = s == 1 ? $"<color=#66FF80>{Tr("watch_ok")}</color>"
+                              : s == 2 ? $"<color=#FF594D>{Tr("watch_fail")}</color>"
+                              : $"<color=#FFC740>{Tr("watch_running")}</color>";
+                var sb = i < half ? left : right;
+                if (sb.Length > 0) sb.Append('\n');
+                sb.Append(name ?? "?").Append("   ").Append(status);
+            }
+            watchLeft.text = left.ToString();
+            watchRight.text = right.ToString();
+        }
+
+        // The reboot time is over: the Bug's screen holds like a player's result screen, then closes. No Skip vote.
+        private static void FinishWatch() {
+            phase = Phase.Result;
+            closeAt = Time.time + ResultSeconds + ExtraHold();
+            if (biosTime != null) biosTime.text = "";
+            if (biosStatus != null) {
+                biosStatus.text = Tr("ok");
+                biosStatus.color = Good;
+            }
+            if (watchDirty) RenderWatch();
+            UnknownsCollectionPlugin.Logger?.LogInfo("[Bug] crash monitor done.");
+        }
+
         private static void Finish(bool ok) {
             phase = Phase.Result;
-            closeAt = Time.time + ResultSeconds;
+            // the random extra hold hides the Bug among the others; the lobby gag gets none
+            closeAt = Time.time + ResultSeconds + (lobbyGag ? 0f : ExtraHold());
+            if (!lobbyGag) BugCrash.SendResult(ok);
             biosCode.text = "";
             biosInput.text = "";
             biosTime.text = "";
@@ -481,12 +595,25 @@ namespace UnknownsCollection {
             biosLayer = Layer("bios", new Color(0.02f, 0.02f, 0.03f, 1f));
             Label(biosLayer, Tr("bios"), 34f, BiosGrey, new Vector2(120f, -90f), new Vector2(1600f, 50f));
             Label(biosLayer, Tr("line_sector"), 34f, Bad, new Vector2(120f, -170f), new Vector2(1600f, 50f));
-            Label(biosLayer, Tr("line_type"), 34f, BiosGrey, new Vector2(120f, -250f), new Vector2(1600f, 50f));
-            biosCode = Label(biosLayer, "", 110f, Color.white, new Vector2(0f, -380f), new Vector2(RefW, 150f), TextAlignmentOptions.Center);
-            biosInput = Label(biosLayer, "", 80f, BiosAmber, new Vector2(0f, -560f), new Vector2(RefW, 120f), TextAlignmentOptions.Center);
-            biosStatus = Label(biosLayer, "", 46f, Bad, new Vector2(0f, -720f), new Vector2(RefW, 80f), TextAlignmentOptions.Center);
-            biosTime = Label(biosLayer, "", 34f, BiosGrey, new Vector2(120f, -900f), new Vector2(800f, 50f));
-            Label(biosLayer, Tr("hint"), 28f, BiosGrey, new Vector2(120f, -960f), new Vector2(1600f, 50f));
+            if (watching) {
+                // 3b. the Bug's monitor: the same BIOS screen, a two column status list instead of the code
+                Label(biosLayer, Tr("watch_line"), 34f, BiosGrey, new Vector2(120f, -250f), new Vector2(1600f, 50f));
+                float listSize = roster.Count > 16 ? 28f : 34f;
+                watchLeft = Label(biosLayer, "", listSize, Color.white, new Vector2(120f, -330f), new Vector2(820f, 480f));
+                watchRight = Label(biosLayer, "", listSize, Color.white, new Vector2(980f, -330f), new Vector2(820f, 480f));
+                watchLeft.enableWordWrapping = watchRight.enableWordWrapping = false;
+                biosCode = biosInput = null;
+                biosStatus = Label(biosLayer, "", 46f, Good, new Vector2(0f, -815f), new Vector2(RefW, 70f), TextAlignmentOptions.Center);
+                biosTime = Label(biosLayer, "", 34f, BiosGrey, new Vector2(120f, -900f), new Vector2(800f, 50f));
+                Label(biosLayer, Tr("watch_hint"), 28f, BiosGrey, new Vector2(120f, -960f), new Vector2(1600f, 50f));
+            } else {
+                Label(biosLayer, Tr("line_type"), 34f, BiosGrey, new Vector2(120f, -250f), new Vector2(1600f, 50f));
+                biosCode = Label(biosLayer, "", 110f, Color.white, new Vector2(0f, -380f), new Vector2(RefW, 150f), TextAlignmentOptions.Center);
+                biosInput = Label(biosLayer, "", 80f, BiosAmber, new Vector2(0f, -560f), new Vector2(RefW, 120f), TextAlignmentOptions.Center);
+                biosStatus = Label(biosLayer, "", 46f, Bad, new Vector2(0f, -720f), new Vector2(RefW, 80f), TextAlignmentOptions.Center);
+                biosTime = Label(biosLayer, "", 34f, BiosGrey, new Vector2(120f, -900f), new Vector2(800f, 50f));
+                Label(biosLayer, Tr("hint"), 28f, BiosGrey, new Vector2(120f, -960f), new Vector2(1600f, 50f));
+            }
             biosLayer.SetActive(false);
         }
 

@@ -12,6 +12,10 @@
  *   - Host: CrashDelayMin..Max seconds into that meeting it sends SubCrashStart with the reboot time (option 1485).
  *     Too little voting time left for the whole show: it waits for the next meeting instead.
  *   - Every living client plays BugCrashScreen: the real screen tears apart, a blue screen, then the reboot code.
+ *     The living Bug types nothing (User 2026-12-04): its screen stays blocked just as long and shows a monitor with
+ *     every crashed player's reboot status instead, fed by SubCrashResult, which each player sends the moment its
+ *     reboot is decided. Every screen (the Bug's too) holds for a random 0..8 s extra, so the order in which players
+ *     come back says nothing about who the Bug is.
  *   - Whoever does not type the code in time votes Skip (vanilla CmdCastVote with the skip id 253) as soon as the
  *     voting is open and as long as they have not voted yet. Talking stays allowed.
  */
@@ -31,9 +35,11 @@ namespace UnknownsCollection {
 
         internal const byte SubCrashArm = 1;      // (no payload) Bug -> host
         internal const byte SubCrashStart = 2;    // reboot seconds, host -> everyone
+        internal const byte SubCrashResult = 3;   // playerId, ok: every crashed player -> everyone, only the living Bug reads it
 
         private const float CrashDelayMin = 6f, CrashDelayMax = 10f;
-        private const float ShowSeconds = 1.6f + 3f + 2f;   // glitch + blue screen + result, on top of the reboot time
+        // glitch + blue screen + result + the random hold every screen adds, on top of the reboot time
+        private const float ShowSeconds = 1.6f + 3f + 2f + BugCrashScreen.ExtraHoldMax;
         private const byte SkipVote = 253;
 
         private static bool usedLocal;            // the local Bug pressed it this game
@@ -64,14 +70,39 @@ namespace UnknownsCollection {
             BugCrashScreen.Close();
         }
 
-        // ---- RPC (Bug module 198, subtypes 1 and 2) ----
+        // ---- RPC (Bug module 198, subtypes 1, 2 and 3) ----
         internal static void Handle(byte subtype, MessageReader reader) {
             if (subtype == SubCrashArm) {
                 if (UCRpc.RequireOwnerOrHost(Bug.bug, "Bug.CrashArm")) ApplyArm();
             } else if (subtype == SubCrashStart) {
                 byte secs = reader.ReadByte();
                 if (UCRpc.RequireHost("Bug.CrashStart")) ApplyStart(secs);
+            } else if (subtype == SubCrashResult) {
+                byte id = reader.ReadByte();
+                bool ok = reader.ReadBoolean();
+                if (!BugCrashScreen.Watching) return;   // only the living Bug's monitor cares
+                // A player reports only their own reboot: the sender must be the reported player.
+                var sender = UCRpc.Sender;
+                if (sender == null || sender.PlayerId != id) {
+                    UnknownsCollectionPlugin.Logger?.LogWarning(
+                        $"[UCRpc] crash result for player {id} from player {sender?.PlayerId.ToString() ?? "?"}: ignored.");
+                    return;
+                }
+                BugCrashScreen.WatchResult(id, ok);
             }
+        }
+
+        // Sent by BugCrashScreen the moment this player's reboot is decided (never for the lobby gag).
+        internal static void SendResult(bool ok) {
+            try {
+                var me = PlayerControl.LocalPlayer;
+                if (me == null || AmongUsClient.Instance == null) return;
+                var w = UCRpc.Begin(Bug.ModuleRpcId);
+                w.Write(SubCrashResult);
+                w.Write(me.PlayerId);
+                w.Write(ok);
+                AmongUsClient.Instance.FinishRpcImmediately(w);
+            } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogError($"[Bug] SendCrashResult failed: {e}"); }
         }
 
         private static void SendArm() {
@@ -112,7 +143,10 @@ namespace UnknownsCollection {
             var me = PlayerControl.LocalPlayer;
             UnknownsCollectionPlugin.Logger?.LogInfo($"[Bug] system crash: reboot {seconds} s.");
             if (me == null || me.Data == null || me.Data.IsDead || MeetingHud.Instance == null) return;
-            BugCrashScreen.Play(seconds);
+            // The living Bug gets the same blocked screen but watches the others instead of typing a code.
+            bool watch = false;
+            try { watch = Bug.IsLocalBug(); } catch { }
+            BugCrashScreen.Play(seconds, watch: watch);
         }
 
         // Called by BugCrashScreen when the reboot fails or runs out.

@@ -30,7 +30,7 @@ namespace UnknownsCollection {
         public static byte bugPlayerId = byte.MaxValue;
 
         private const byte RpcId = 198;
-        internal const byte ModuleRpcId = RpcId;   // BugCrash sends its subtypes (1, 2) on the same module byte
+        internal const byte ModuleRpcId = RpcId;   // BugCrash sends its subtypes (1, 2, 3) on the same module byte
         private const byte SubSetBug = 0;
 
         private static RoleInfo bugInfo;
@@ -204,7 +204,8 @@ namespace UnknownsCollection {
                     // Host-authoritative role assignment (host pick in IntroCutscene.OnDestroy / UCRoleDraft) - a
                     // forged one would let any client declare any player this role (AUDIT H-3).
                     if (UCRpc.RequireHost("Bug.SetBug")) ApplySetBug(id);
-                } else if (subtype == BugCrash.SubCrashArm || subtype == BugCrash.SubCrashStart) {
+                } else if (subtype == BugCrash.SubCrashArm || subtype == BugCrash.SubCrashStart
+                           || subtype == BugCrash.SubCrashResult) {
                     BugCrash.Handle(subtype, reader);
                 }
             } catch (Exception e) {

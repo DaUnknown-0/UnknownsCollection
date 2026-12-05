@@ -13,10 +13,13 @@
  *   3. REBOOT: a BIOS screen with a six character recovery code that flickers (characters glitch and swap for a
  *      moment). Type it before the time runs out (letters and digits, Backspace deletes, a wrong code starts over).
  *   4. RESULT: rebooting, or "boot failed" -> BugCrash votes Skip for this player once the voting is open. The result
- *      is reported at once (BugCrash.SendResult), and the screen then holds for ResultSeconds plus a random 0..ExtraHoldMax.
+ *      is reported at once (BugCrash.SendResult) and the screen closes after ResultSeconds: a code typed early brings
+ *      the player back early (User 2026-12-04).
+ *      Everybody gets his own reboot time: the host's seconds plus a random 0..ExtraTimeMax, shown in his timer. The
+ *      failed reboots, and with them the Skip votes, so do not all come in the same moment.
  * The living Bug (watch mode) types no code: after the blue screen it sees a monitor in the same BIOS style with every
- * other crashed player and their status (typing, rebooted, failed) and the reboot timer; it closes after the reboot
- * time plus ResultSeconds plus its own random hold, and it never owes a Skip vote.
+ * other crashed player and their status (typing, rebooted, failed) and its own reboot timer (random like a player's:
+ * it comes back like somebody who failed); it closes ResultSeconds after that, and it never owes a Skip vote.
  * A screen-space canvas on top of everything; while it runs (result included) the game's buttons take no clicks and
  * the chat is shut.
  * Only ASCII and Latin-1 text (TMP's default font).
@@ -66,11 +69,11 @@ namespace UnknownsCollection {
 
         private static readonly System.Random rng = new System.Random();
 
-        // Upper bound of the random extra hold after the result (BugCrash adds it to the host's show time).
-        internal const float ExtraHoldMax = 8f;
+        // Upper bound of the random extra reboot time of each player (BugCrash adds it to the host's show time).
+        internal const float ExtraTimeMax = 8f;
 
         internal static bool Active => phase != Phase.Off;
-        // The whole show blocks, the result hold included: the extra hold must look the same for everyone.
+        // The whole show blocks, the result hold included.
         private static bool Blocking => phase != Phase.Off;
 
         private static string Tr(string key, params object[] args) => UCLocalization.Tr("uc.ui.bug.crash." + key, args);
@@ -87,7 +90,8 @@ namespace UnknownsCollection {
         private static TextMeshProUGUI watchLeft, watchRight;
         private static bool watchDirty;
 
-        private static float ExtraHold() => (float)(rng.NextDouble() * ExtraHoldMax);
+        // The lobby gag keeps the plain time.
+        private static float ExtraTime() => lobbyGag ? 0f : (float)(rng.NextDouble() * ExtraTimeMax);
 
         internal static void Play(float seconds, bool gag = false, bool watch = false) {
             try {
@@ -374,22 +378,21 @@ namespace UnknownsCollection {
             blueLayer.SetActive(false);
             biosLayer.SetActive(true);
             UnhushMusic();
-            rebootLeft = rebootSeconds;
+            rebootLeft = rebootSeconds + ExtraTime();
             if (watching) {
                 biosStatus.text = "";
                 watchDirty = true;
                 RenderWatch();
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Bug] crash monitor, {roster.Count} players, {rebootSeconds:0} s.");
+                UnknownsCollectionPlugin.Logger?.LogInfo($"[Bug] crash monitor, {roster.Count} players, {rebootLeft:0.0} s.");
                 return;
             }
             var sb = new System.Text.StringBuilder(CodeLength);
             for (int i = 0; i < CodeLength; i++) sb.Append(CodeChars[rng.Next(CodeChars.Length)]);
             code = sb.ToString();
             typed = "";
-            rebootLeft = rebootSeconds;
             flickerIdx = swapIdx = -1;
             biosStatus.text = "";
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Bug] crash reboot code {code}, {rebootSeconds:0} s.");
+            UnknownsCollectionPlugin.Logger?.LogInfo($"[Bug] crash reboot code {code}, {rebootLeft:0.0} s.");
         }
 
         private static void TickReboot() {
@@ -506,10 +509,10 @@ namespace UnknownsCollection {
             watchRight.text = right.ToString();
         }
 
-        // The reboot time is over: the Bug's screen holds like a player's result screen, then closes. No Skip vote.
+        // The Bug's own reboot time is over: the screen holds like a player's result screen, then closes. No Skip vote.
         private static void FinishWatch() {
             phase = Phase.Result;
-            closeAt = Time.time + ResultSeconds + ExtraHold();
+            closeAt = Time.time + ResultSeconds;
             if (biosTime != null) biosTime.text = "";
             if (biosStatus != null) {
                 biosStatus.text = Tr("ok");
@@ -521,8 +524,7 @@ namespace UnknownsCollection {
 
         private static void Finish(bool ok) {
             phase = Phase.Result;
-            // the random extra hold hides the Bug among the others; the lobby gag gets none
-            closeAt = Time.time + ResultSeconds + (lobbyGag ? 0f : ExtraHold());
+            closeAt = Time.time + ResultSeconds;
             if (!lobbyGag) BugCrash.SendResult(ok);
             biosCode.text = "";
             biosInput.text = "";

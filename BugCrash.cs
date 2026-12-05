@@ -38,8 +38,8 @@ namespace UnknownsCollection {
         internal const byte SubCrashResult = 3;   // playerId, ok: every crashed player -> everyone, only the living Bug reads it
 
         private const float CrashDelayMin = 6f, CrashDelayMax = 10f;
-        // glitch + blue screen + result + the random hold every screen adds, on top of the reboot time
-        private const float ShowSeconds = 1.6f + 3f + 2f + BugCrashScreen.ExtraHoldMax;
+        // glitch + blue screen + result + the random extra reboot time of each player, on top of the reboot time
+        private const float ShowSeconds = 1.6f + 3f + 2f + BugCrashScreen.ExtraTimeMax;
         private const byte SkipVote = 253;
 
         private static bool usedLocal;            // the local Bug pressed it this game

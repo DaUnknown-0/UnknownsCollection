@@ -87,6 +87,7 @@ namespace UnknownsCollection {
                 Add(table, "Hypnotist",   Hypnotist.Color,   Hypnotist.SpawnRate);
                 Add(table, "Skinwalker",  Skinwalker.Color,  Skinwalker.SpawnRate);
                 Add(table, "Giant",       Giant.Color,       Giant.SpawnRate);
+                Add(table, "Muddy Boots", MuddyBoots.Color,  MuddyBoots.SpawnRate);
                 Add(table, "Mixer",       Mixer.Color,       Mixer.SpawnRate);
                 Add(table, "Cursed Pirate", CursedPirate.Color, CursedPirate.SpawnRate);
                 Add(table, "Faker",       Faker.Color,       Faker.SpawnRate);

@@ -74,6 +74,7 @@ namespace UnknownsCollection {
                 E("Sixth Sense", Faction.Modifier, () => SixthSense.Color, () => SixthSense.SpawnRate, "uc.help.sixthsense"),
                 E("Colorblind", Faction.Modifier, () => Colorblind.Color, () => Colorblind.SpawnRate, "uc.help.colorblind"),
                 E("Giant", Faction.Modifier, () => Giant.Color, () => Giant.SpawnRate, "uc.help.giant"),
+                E("Muddy Boots", Faction.Modifier, () => MuddyBoots.Color, () => MuddyBoots.SpawnRate, "uc.help.muddyboots"),
 
                 E("Siphoner", Faction.Crew, () => Siphoner.Color, () => Siphoner.SpawnRate, "uc.help.siphoner"),
                 E("Witness", Faction.Crew, () => Witness.Color, () => Witness.SpawnRate, "uc.help.witness"),

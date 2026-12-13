@@ -69,6 +69,9 @@ namespace UnknownsCollection {
         public const byte MixerDraftId = 226;
         public const byte CursedPirateDraftId = 227;
         public const byte FakerDraftId = 229;      // 228 is taken by another mod, 230+ are modifier sentinels
+        public const byte JudgeDraftId = 241;      // 230-240 are modifier/other sentinels
+        public const byte BellringerDraftId = 242;
+        public const byte MistweaverDraftId = 243;
         // NO Void entry: the Void is a MODIFIER (rides on top of a drafted role), like the Gambler.
         // NO Hunter entry, deliberately: the Hunter is not a rolled role at all. He is an EVENT inside
         // a Werewolf round - the living original Sheriff is promoted the moment the beast is the last
@@ -158,6 +161,12 @@ namespace UnknownsCollection {
                      CursedPirate.EnoughImpostors),
                 Make(FakerDraftId,       "Faker",       Palette.ImpostorRed, "Lay a fake body and force a meeting",
                      true,  () => Faker.SpawnRate,      () => Faker.SpawnMinPlayers,      Faker.MarkFromDraft),
+                Make(JudgeDraftId,       "Judge",       Judge.Color,         "Once per game: end a meeting and eject the player you choose",
+                     false, () => Judge.SpawnRate,      () => Judge.SpawnMinPlayers,      Judge.MarkFromDraft),
+                Make(BellringerDraftId,  "Bellringer",  Bellringer.Color,    "Hang bells: a kill near one rings it for everyone",
+                     false, () => Bellringer.SpawnRate, () => Bellringer.SpawnMinPlayers, Bellringer.MarkFromDraft),
+                Make(MistweaverDraftId,  "Mistweaver",  Palette.ImpostorRed, "Weave fog that blinds the crew inside it",
+                     true,  () => Mistweaver.SpawnRate, () => Mistweaver.SpawnMinPlayers, Mistweaver.MarkFromDraft),
             };
             return entries;
         }

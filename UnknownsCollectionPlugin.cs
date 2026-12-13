@@ -39,7 +39,7 @@ public class UnknownsCollectionPlugin : BasePlugin
 {
     public const string PluginGuid = "com.tormod.unknownscollection";
     public const string PluginName = "Unknown's Collection";
-    public const string PluginVersion = "1.5.3.1";
+    public const string PluginVersion = "1.5.3.2";
     public static readonly System.Version Version = System.Version.Parse(PluginVersion);
 
     // MODULE BYTES, not callIds (since the RPC consolidation).
@@ -89,6 +89,7 @@ public class UnknownsCollectionPlugin : BasePlugin
     public const byte SixthSenseRpcId = 223;   // crew MODIFIER; pulses near a ready killer (Sub 0 set, Sub 1 ready)
     public const byte ColorblindRpcId = 224;   // MODIFIER; sees everyone in grey (Sub 0 set)
     public const byte ParamedicRpcId = 225;    // crew; revives a fresh body (Sub 0 set, 1 request, 2 revive)
+    public const byte JudgeRpcId = 247;        // crew; overrules one meeting (Sub 0 set, 1 request, 2 verdict); module byte on channel 230
     public const byte SurveyorRpcId = 226;     // crew; marks rooms, sees the head count (Sub 0 set)
     public const byte HypnotistRpcId = 227;    // impostor; steers a victim's vote (Sub 0 set, 1 hypnotize, 2 pick)
     public const byte MixerRpcId = 232;        // crew; mixes a player's role (Sub 0 set, 1 mix, 2 notify, 3 revenge, 4 shoot, 5 tor-swap, 6 result)
@@ -98,6 +99,9 @@ public class UnknownsCollectionPlugin : BasePlugin
     public const byte SkinwalkerRpcId = 228;   // impostor; wears the victim's skin (Sub 0 set, 1 skin)
     public const byte GiantRpcId = 229;        // MODIFIER; bigger, slower, sees further (Sub 0 set)
     public const byte FakerRpcId = 231;        // impostor; lays a fake body of a living player (Sub 0 set, 1 place)
+    public const byte BellringerRpcId = 248;   // crew; bells ring on kills nearby (Sub 0 set, 1 place, 2 ring); module byte on channel 230
+    public const byte MistweaverRpcId = 249;   // impostor; fog patches that cut crew vision (Sub 0 set, 1 fog); module byte on channel 230
+    public const byte MuddyBootsRpcId = 200;   // modifier; boot prints everyone sees (Sub 0 set)
 
     public static ManualLogSource Logger { get; private set; }
     public static ConfigEntry<bool> BugGlitchEnabled { get; set; }
@@ -334,6 +338,9 @@ public class UnknownsCollectionPlugin : BasePlugin
         Paramedic.TryPatch(harmony);
         Surveyor.CreateOptions();
         Surveyor.TryPatch(harmony);
+        // Judge (crew). Options 1870-1874, RPC module 247, draft sentinel 241.
+        Judge.CreateOptions();
+        Judge.TryPatch(harmony);
         Hypnotist.CreateOptions();
         Hypnotist.TryPatch(harmony);
         Skinwalker.CreateOptions();
@@ -341,8 +348,17 @@ public class UnknownsCollectionPlugin : BasePlugin
         // Faker (impostor, 2026-10-08): a fake body of a living player. Options 1794-1798, RPC module 231.
         Faker.CreateOptions();
         Faker.TryPatch(harmony);
+        // Bellringer (crew) and Mistweaver (impostor). Options 2260-2272,
+        // RPC modules 248/249, draft sentinels 242/243.
+        Bellringer.CreateOptions();
+        Bellringer.TryPatch(harmony);
+        Mistweaver.CreateOptions();
+        Mistweaver.TryPatch(harmony);
         Giant.CreateOptions();
         Giant.TryPatch(harmony);
+        // Muddy Boots (modifier): options 1880-1883, RPC module 200, sentinel 239.
+        MuddyBoots.CreateOptions();
+        MuddyBoots.TryPatch(harmony);
 
         // Mixer (crew, User 2026-10-02): options 1769-1773, RPC module 232, draft sentinel 226.
         Mixer.CreateOptions();

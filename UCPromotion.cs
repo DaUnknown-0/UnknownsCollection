@@ -105,7 +105,7 @@ namespace UnknownsCollection {
         // Modifiers go after every role pick: their candidate checks skip neutrals and role holders, so a
         // role handed out AFTER a modifier (a neutral over a plain Crewmate) would keep a crew modifier.
         private static readonly System.Collections.Generic.HashSet<string> ModifierPickers = new() {
-            "Gambler", "VoidModifier", "Sleepwalker", "SixthSense", "Giant", "LastWords", "Colorblind",
+            "Gambler", "VoidModifier", "Sleepwalker", "SixthSense", "Giant", "LastWords", "Colorblind", "MuddyBoots",
         };
 
         private static int PickStage(System.Reflection.MethodInfo m) {
@@ -213,6 +213,7 @@ namespace UnknownsCollection {
                 if (SixthSense.active && SixthSense.carrier != null && SixthSense.carrier.PlayerId == id) return true;
                 if (Colorblind.active && Colorblind.carrier != null && Colorblind.carrier.PlayerId == id) return true;
                 if (Giant.active && Giant.giant != null && Giant.giant.PlayerId == id) return true;
+                if (MuddyBoots.active && MuddyBoots.carrier != null && MuddyBoots.carrier.PlayerId == id) return true;
 
                 foreach (var ri in RoleInfo.getRoleInfoForPlayer(p, true))
                     if (ri != null && ri.isModifier && ri.roleId >= RoleId.Lover && ri.roleId <= RoleId.Shifter) return true;

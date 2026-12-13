@@ -83,12 +83,15 @@ namespace UnknownsCollection {
                 Add(table, "Colorblind",  Colorblind.Color,  Colorblind.SpawnRate);
                 Add(table, "Paramedic",   Paramedic.Color,   Paramedic.SpawnRate);
                 Add(table, "Surveyor",    Surveyor.Color,    Surveyor.SpawnRate);
+                Add(table, "Judge",       Judge.Color,       Judge.SpawnRate);
                 Add(table, "Hypnotist",   Hypnotist.Color,   Hypnotist.SpawnRate);
                 Add(table, "Skinwalker",  Skinwalker.Color,  Skinwalker.SpawnRate);
                 Add(table, "Giant",       Giant.Color,       Giant.SpawnRate);
                 Add(table, "Mixer",       Mixer.Color,       Mixer.SpawnRate);
                 Add(table, "Cursed Pirate", CursedPirate.Color, CursedPirate.SpawnRate);
                 Add(table, "Faker",       Faker.Color,       Faker.SpawnRate);
+                Add(table, "Bellringer",  Bellringer.Color,  Bellringer.SpawnRate);
+                Add(table, "Mistweaver",  Mistweaver.Color,  Mistweaver.SpawnRate);
 
                 UnknownsCollectionPlugin.Logger?.LogInfo(
                     $"[UCOptionColors] published {table.Count} option colour entries.");

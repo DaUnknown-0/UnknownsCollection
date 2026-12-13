@@ -146,7 +146,8 @@ namespace UnknownsCollection {
             Necromancer.NecromancerInfo(), Stalker.StalkerInfo(), King.KingInfo(), Paramedic.ParamedicInfo(),
             Surveyor.SurveyorInfo(), Mixer.MixerInfo(),
             CursedPirate.CursedPirateInfo(),
-            Faker.FakerInfo(),   // new roles go at the END only: the index travels over the wire
+            Faker.FakerInfo(),
+            Judge.JudgeInfo(), Bellringer.BellringerInfo(), Mistweaver.MistweaverInfo(),   // new roles go at the END only: the index travels over the wire
         };
 
         private static void Sync(bool add) {
@@ -163,6 +164,7 @@ namespace UnknownsCollection {
             SetEntry(Werewolf.WerewolfInfo(), add && WerewolfGuessable(),   RoleInfo.impostor);
             SetEntry(Hypnotist.HypnotistInfo(),   add && Guessable(Hypnotist.SpawnRate),  RoleInfo.impostor);
             SetEntry(Skinwalker.SkinwalkerInfo(), add && Guessable(Skinwalker.SpawnRate), RoleInfo.impostor);
+            SetEntry(Mistweaver.MistweaverInfo(), add && Guessable(Mistweaver.SpawnRate), RoleInfo.impostor);
             SetEntry(CursedPirate.CursedPirateInfo(), add && Guessable(CursedPirate.SpawnRate), RoleInfo.impostor);
             SetEntry(Faker.FakerInfo(),       add && Guessable(Faker.SpawnRate),       RoleInfo.impostor);
             // Crew / Neutral roles — insert after the base Crewmate entry
@@ -181,7 +183,9 @@ namespace UnknownsCollection {
             SetEntry(King.KingInfo(),         add && KingGuessable(),       RoleInfo.crewmate);
             SetEntry(Paramedic.ParamedicInfo(), add && Guessable(Paramedic.SpawnRate), RoleInfo.crewmate);
             SetEntry(Surveyor.SurveyorInfo(),   add && Guessable(Surveyor.SpawnRate),  RoleInfo.crewmate);
+            SetEntry(Bellringer.BellringerInfo(), add && Guessable(Bellringer.SpawnRate), RoleInfo.crewmate);
             SetEntry(Mixer.MixerInfo(),         add && Guessable(Mixer.SpawnRate),     RoleInfo.crewmate);
+            SetEntry(Judge.JudgeInfo(),         add && Guessable(Judge.SpawnRate),     RoleInfo.crewmate);
             SyncSnitchHide(add);
         }
 

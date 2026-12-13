@@ -78,6 +78,10 @@ namespace UnknownsCollection {
                     float damp = Poltergeist.VisionDamp(p);
                     if (damp != 1f) __result *= damp;
 
+                    // --- 2c. Mistweaver fog: same rule as the Blind hex, after the grants ----------
+                    float fog = Mistweaver.VisionDamp(p);
+                    if (fog != 1f) __result *= fog;
+
                     // --- 3. Werewolf night: total override, last word inside UC --------------------
                     Werewolf.ApplyNightOverride(ref __result, __instance, p, torValue);
                 } catch (Exception e) {

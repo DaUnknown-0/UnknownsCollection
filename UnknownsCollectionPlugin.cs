@@ -39,7 +39,7 @@ public class UnknownsCollectionPlugin : BasePlugin
 {
     public const string PluginGuid = "com.tormod.unknownscollection";
     public const string PluginName = "Unknown's Collection";
-    public const string PluginVersion = "1.5.3.3";
+    public const string PluginVersion = "1.5.3.4";
     public static readonly System.Version Version = System.Version.Parse(PluginVersion);
 
     // MODULE BYTES, not callIds (since the RPC consolidation).
@@ -148,6 +148,9 @@ public class UnknownsCollectionPlugin : BasePlugin
         // patches are attribute-based), so the registration happens here - and BEFORE the roles, so
         // a very early lobby broadcast can never find the channel unregistered.
         TeslaVersionHandshake.RegisterRpc();
+
+        // Every option created from here to the end of Load is this mod's (HostOptionGate).
+        var optionsBefore = HostOptionGate.Snapshot();
 
         // Kill cutscenes: host options (per family + per role), see UCKillOverlay.CreateOptions.
         UCKillOverlay.CreateOptions();
@@ -440,6 +443,7 @@ public class UnknownsCollectionPlugin : BasePlugin
         try { UCOnlineHats.Start(updater, UCHats.HatsDir); }
         catch (Exception e) { Logger.LogWarning($"[UC/OnlineHats] start failed: {e.Message}"); }
 
+        HostOptionGate.AddNewSince(optionsBefore);
         Logger.LogInfo($"{PluginName} v{PluginVersion} loaded.");
     }
 

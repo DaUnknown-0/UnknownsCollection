@@ -63,6 +63,7 @@ namespace UnknownsCollection {
                 E("Werewolf", Faction.Impostor, () => Werewolf.Color, () => Werewolf.SpawnRate, "uc.help.werewolf"),
                 E("Hypnotist", Faction.Impostor, () => Hypnotist.Color, () => Hypnotist.SpawnRate, "uc.help.hypnotist"),
                 E("Skinwalker", Faction.Impostor, () => Skinwalker.Color, () => Skinwalker.SpawnRate, "uc.help.skinwalker"),
+                E("Mistweaver", Faction.Impostor, () => Mistweaver.Color, () => Mistweaver.SpawnRate, "uc.help.mistweaver"),
                 E("Cursed Pirate", Faction.Impostor, () => CursedPirate.Color, () => CursedPirate.SpawnRate, "uc.help.cursedpirate"),
                 E("Faker", Faction.Impostor, () => Faker.Color, () => Faker.SpawnRate, "uc.help.faker"),
 
@@ -81,7 +82,9 @@ namespace UnknownsCollection {
                 E("King", Faction.Crew, () => King.Color, () => King.SpawnRate, "uc.help.king"),
                 E("Paramedic", Faction.Crew, () => Paramedic.Color, () => Paramedic.SpawnRate, "uc.help.paramedic"),
                 E("Surveyor", Faction.Crew, () => Surveyor.Color, () => Surveyor.SpawnRate, "uc.help.surveyor"),
+                E("Bellringer", Faction.Crew, () => Bellringer.Color, () => Bellringer.SpawnRate, "uc.help.bellringer"),
                 E("Mixer", Faction.Crew, () => Mixer.Color, () => Mixer.SpawnRate, "uc.help.mixer"),
+                E("Judge", Faction.Crew, () => Judge.Color, () => Judge.SpawnRate, "uc.help.judge"),
                 // The Hunter has no spawn rate of his own (he is the Sheriff's endgame inside a
                 // Werewolf round), so his visibility gate is borrowed: the WEREWOLF rate decides
                 // whether he can exist at all, and returning null while option 1502 is off makes the

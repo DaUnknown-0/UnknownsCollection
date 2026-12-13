@@ -90,10 +90,11 @@ namespace UnknownsCollection {
                    // must drive the warning and the start block too; otherwise a lobby with only these
                    // enabled started without a word and they never spawned (Opus audit 2026-10-02).
                    On(Auditor.SpawnRate) || On(Necromancer.SpawnRate) || On(Stalker.SpawnRate) || On(King.SpawnRate) ||
-                   On(Paramedic.SpawnRate) || On(Surveyor.SpawnRate) || On(Hypnotist.SpawnRate) || On(Skinwalker.SpawnRate) ||
+                   On(Paramedic.SpawnRate) || On(Surveyor.SpawnRate) || On(Judge.SpawnRate) || On(Hypnotist.SpawnRate) || On(Skinwalker.SpawnRate) ||
+                    On(Bellringer.SpawnRate) || On(Mistweaver.SpawnRate) ||
                    On(Gambler.SpawnRate) || On(VoidModifier.SpawnRate) || On(Sleepwalker.SpawnRate) || On(LastWords.SpawnRate) ||
                    On(SixthSense.SpawnRate) || On(Colorblind.SpawnRate) || On(Giant.SpawnRate) || On(Mixer.SpawnRate) ||
-                   On(CursedPirate.SpawnRate) || On(Faker.SpawnRate);
+                   On(CursedPirate.SpawnRate) || On(Faker.SpawnRate) || On(MuddyBoots.SpawnRate);
         }
 
         private static bool On(TheOtherRoles.CustomOption o) => o != null && o.getSelection() > 0;

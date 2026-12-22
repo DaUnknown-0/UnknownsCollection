@@ -36,7 +36,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Siphoner {
         // ---- Theme ----
-        public static readonly Color Color = new Color(0.30f, 0.80f, 0.90f); // siphon cyan (crew role tag)
+        public static readonly UnityEngine.Color Color = new Color(0.30f, 0.80f, 0.90f); // siphon cyan (crew role tag)
 
         // ---- Options (IDs 1460-1466) ----
         public static CustomOption SpawnRate;        // 1460 (header) - crew role chance
@@ -125,13 +125,12 @@ namespace UnknownsCollection {
         // ====================================================================
         // Helpers
         // ====================================================================
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool InMeeting() => UCFast.InMeeting;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalSiphoner() =>
-            siphoner != null && PlayerControl.LocalPlayer != null && siphoner.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            UCFast.IsMe(siphoner);
 
         // Exposed for SiphonerFx's range-ring (self-only visual, gated on IsLocalSiphoner() there too).
         public static bool DrainActive => drainActive;
@@ -145,7 +144,7 @@ namespace UnknownsCollection {
         // host validates incoming sabotages against it). Same lever Useful TOR Stuff's SabotageTuning uses.
         private static SabotageSystemType GetSab() {
             var ship = MapUtilities.CachedShipStatus;
-            if (ship == null || ship.Systems == null) return null;
+            if (ship.Gone() || ship.Systems == null) return null;
             if (!ship.Systems.TryGetValue(SystemTypes.Sabotage, out ISystemType sys) || sys == null) return null;
             return sys.TryCast<SabotageSystemType>();
         }
@@ -384,8 +383,8 @@ namespace UnknownsCollection {
                             SendToggleDrain(true);
                         },
                         () => active && IsLocalSiphoner()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => PlayerControl.LocalPlayer.CanMove,
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => UCFast.Me.CanMove,
                         () => {
                             // OnMeetingEnds: make sure the drain is off and reset to a full cooldown.
                             // IsLocalSiphoner guard: this callback fires on EVERY client (the button exists
@@ -422,17 +421,17 @@ namespace UnknownsCollection {
         static class HudUpdatePatch {
             public static void Postfix() {
                 try {
-                    if (AmongUsClient.Instance == null || !AmongUsClient.Instance.AmHost) return;
+                    if (!UCFast.AmHost) return;
                     if (!active || InMeeting() || !IsAlive(siphoner) || !drainActive) return;
                     if (Time.time - lastDrainTime < Interval()) return;
                     lastDrainTime = Time.time;
 
-                    Vector2 here = siphoner.GetTruePosition();
+                    Vector2 here = siphoner.TruePos();
                     float range = Range();
                     bool anyInRange = false;
-                    foreach (var p in PlayerControl.AllPlayerControls) {
-                        if (!IsAlive(p) || p.Data.Role == null || !p.Data.Role.IsImpostor) continue;
-                        float dist = Vector2.Distance(here, p.GetTruePosition());
+                    foreach (var p in UCFast.Players) {
+                        if (!IsAlive(p) || p.Info().Role.Gone() || !p.Info().Role.IsImpostor) continue;
+                        float dist = Vector2.Distance(here, p.TruePos());
                         if (dist > range) continue;
                         anyInRange = true;
                         float penalty = Penalty();
@@ -466,7 +465,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || siphoner == null || p == null || p != siphoner || __result == null) return;
+                    if (!active || siphoner.Gone() || p.Gone() || !UCFast.Same(p, siphoner) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) {

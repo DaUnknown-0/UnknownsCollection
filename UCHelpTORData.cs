@@ -35,10 +35,10 @@ namespace UnknownsCollection {
             public readonly string Name;     // RoleInfo display name (English)
             public readonly int Faction;     // 0 = Impostor, 1 = Crew, 2 = Neutral (mapping done by UCHelpMenu)
             public readonly bool IsModifier;
-            public readonly Func<Color> Color;
+            public readonly Func<UnityEngine.Color> Color;
             public readonly Func<CustomOption> Rate; // null = no dedicated spawn-rate option exists
 
-            public TORHelpEntry(string key, string name, int faction, bool isModifier, Func<Color> color, Func<CustomOption> rate) {
+            public TORHelpEntry(string key, string name, int faction, bool isModifier, Func<UnityEngine.Color> color, Func<CustomOption> rate) {
                 Key = key;
                 Name = name;
                 Faction = faction;
@@ -140,10 +140,10 @@ namespace UnknownsCollection {
             return entries;
         }
 
-        private static TORHelpEntry E(string field, string name, int faction, Func<Color> color, Func<CustomOption> rate)
+        private static TORHelpEntry E(string field, string name, int faction, Func<UnityEngine.Color> color, Func<CustomOption> rate)
             => E(field, name, faction, false, color, rate);
 
-        private static TORHelpEntry E(string field, string name, int faction, bool isModifier, Func<Color> color, Func<CustomOption> rate)
+        private static TORHelpEntry E(string field, string name, int faction, bool isModifier, Func<UnityEngine.Color> color, Func<CustomOption> rate)
             => new TORHelpEntry("tor.help." + field, name, faction, isModifier, color, rate);
     }
 }

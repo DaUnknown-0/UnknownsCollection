@@ -39,7 +39,7 @@ public class UnknownsCollectionPlugin : BasePlugin
 {
     public const string PluginGuid = "com.tormod.unknownscollection";
     public const string PluginName = "Unknown's Collection";
-    public const string PluginVersion = "1.6.0";
+    public const string PluginVersion = "1.6.0.1";
     public static readonly System.Version Version = System.Version.Parse(PluginVersion);
 
     // MODULE BYTES, not callIds (since the RPC consolidation).
@@ -492,7 +492,7 @@ public class UnknownsCollectionPlugin : BasePlugin
                 { "Version", Version },
                 { "RepositoryOwner", UnknownsCollectionUpdater.RepositoryOwner },
                 { "RepositoryName", UnknownsCollectionUpdater.RepositoryName },
-                { "ButtonColor", new Color(0.12f, 0.72f, 1f) }, // electric cyan
+                { "ButtonColor", new UnityEngine.Color(0.12f, 0.72f, 1f) }, // electric cyan
                 { "Enabled", enabled },
                 // False while the mod sits disabled: its patches never ran this session, so a
                 // re-enable needs a restart. The manager still shows the entry and its switch.
@@ -539,7 +539,8 @@ public class UnknownsCollectionPlugin : BasePlugin
         public static void Postfix(PingTracker __instance)
         {
             if (ReferenceEquals(__instance, null) || ReferenceEquals(__instance.text, null) || __instance.text.m_CachedPtr == System.IntPtr.Zero) return;   // no Unity ==: it boxes a bool per call (il2cpp heap), every frame in every mod
-            string text = __instance.text.text;
+            if (PingMemo.Serve(__instance.text)) return;
+            string text = __instance.text.text, before = text;
             if (string.IsNullOrEmpty(text)) return;
 
             string name = ModName;
@@ -560,8 +561,9 @@ public class UnknownsCollectionPlugin : BasePlugin
             // Nightfall, ForceImpostor) and UnknownsCollective.Render is idempotent within a
             // frame, so at most the first of those writes carries a change. Comparing first turns
             // six rebuilds per frame into one, and into none while the ping text sits still.
-            if (!string.Equals(__instance.text.text, text, StringComparison.Ordinal))
+            if (!string.Equals(before, text, StringComparison.Ordinal))
                 __instance.text.text = text;
+            PingMemo.Remember(__instance.text, before, text);
         }
     }
 }

@@ -32,7 +32,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsCollection {
     public static class MuddyBoots {
-        public static readonly Color Color = new Color(0.55f, 0.38f, 0.20f);
+        public static readonly UnityEngine.Color Color = new Color(0.55f, 0.38f, 0.20f);
         private static readonly Color MudColor = new Color(0.33f, 0.22f, 0.11f, 0.9f);
 
         // ---- Options (IDs 1880-1883) ----
@@ -72,7 +72,7 @@ namespace UnknownsCollection {
 
         public static void TryPatch(Harmony harmony) => UCRpc.Register(RpcId, HandleModuleRpc);
 
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+        private static bool AmHost() => UCFast.AmHost;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsCarrier(PlayerControl p) => active && carrier != null && p != null && p.PlayerId == carrier.PlayerId;
@@ -193,10 +193,10 @@ namespace UnknownsCollection {
             float now = Time.time, dur = Duration;
             for (int i = live.Count - 1; i >= 0; i--) {
                 var p = live[i];
-                if (p.Go == null) { live.RemoveAt(i); continue; }
+                if (p.Go.Gone()) { live.RemoveAt(i); continue; }
                 float age = (now - p.BornAt) / dur;
                 if (age >= 1f) {
-                    p.Go.SetActive(false);
+                    p.Go.Show(false);
                     live.RemoveAt(i);
                     pool.Push(p);
                     continue;
@@ -204,16 +204,16 @@ namespace UnknownsCollection {
                 // full colour for the first half, then fade out
                 float a = age < 0.5f ? 1f : 1f - (age - 0.5f) * 2f;
                 var c = MudColor; c.a *= a;
-                p.Renderer.color = c;
+                p.Renderer.SetTint(c);
             }
         }
 
         private static bool CanLeavePrints(PlayerControl p) {
-            if (p == null || p.Data == null || p.Data.IsDead || p.Data.Disconnected) return false;
+            if (p.Gone() || p.Info().Gone() || p.Info().IsDead || p.Info().Disconnected) return false;
             if (p.inVent || !p.Visible) return false;
             // TOR's Ninja turns invisible by colour only, Visible stays true: a trail would give him away
-            if (Ninja.isInvisble && Ninja.ninja != null && Ninja.ninja.PlayerId == p.PlayerId) return false;
-            if (MeetingHud.Instance != null || ExileController.Instance != null) return false;
+            if (Ninja.isInvisble && Ninja.ninja.Exists() && Ninja.ninja.PlayerId == p.PlayerId) return false;
+            if (UCFast.InMeeting) return false;
             return true;
         }
 
@@ -222,11 +222,11 @@ namespace UnknownsCollection {
             public static void Postfix() {
                 try {
                     // a meeting wipes the ground: no old trail is left when the ship is back
-                    if (MeetingHud.Instance != null) ClearPrints();
+                    if (UCFast.MeetingUp) ClearPrints();
                     FadeAndRecycle();
-                    if (!active || carrier == null) return;
+                    if (!active || carrier.Gone()) return;
                     if (!CanLeavePrints(carrier)) { hasLast = false; return; }
-                    Vector2 pos = carrier.transform.position;
+                    Vector2 pos = carrier.WorldPos();
                     if (!hasLast) { lastPos = pos; hasLast = true; return; }
                     Vector2 d = pos - lastPos;
                     float dist = d.magnitude;
@@ -246,7 +246,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, [HarmonyArgument(1)] bool showModifier, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || carrier == null || p == null || p != carrier || __result == null || !showModifier) return;
+                    if (!active || carrier.Gone() || p.Gone() || !UCFast.Same(p, carrier) || __result == null || !showModifier) return;
                     if (!__result.Contains(Info())) __result.Add(Info());
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[MuddyBoots] RoleInfo postfix failed: {e}");

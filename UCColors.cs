@@ -133,8 +133,8 @@ namespace UnknownsCollection {
         /// changed and can repeat, the account is the player.
         private static string Ident(PlayerControl p) {
             try {
-                var d = p?.Data;
-                if (d == null) return "";
+                var d = p?.Info();
+                if (d.Gone()) return "";
                 string puid = d.Puid;
                 if (!string.IsNullOrEmpty(puid)) return "puid:" + puid;
                 string fc = d.FriendCode;
@@ -320,15 +320,15 @@ namespace UnknownsCollection {
             public static void Postfix() {
                 try {
                     if (!Installed) return;
-                    if (AmongUsClient.Instance == null || !AmongUsClient.Instance.AmHost) return;
+                    if (!UCFast.AmHost) return;
                     if (Time.time < next) return;
                     next = Time.time + 0.5f;
                     if (Safe()) { Restore(); return; }
                     lastClients = -1;                 // so the next safe tick re-broadcasts
 
-                    foreach (var p in PlayerControl.AllPlayerControls) {
-                        if (p == null || p.Data == null || p.Data.Disconnected) continue;
-                        if (!IsCustom(p.Data.DefaultOutfit.ColorId)) continue;
+                    foreach (var p in UCFast.Players) {
+                        if (p.Gone() || p.Info().Gone() || p.Info().Disconnected) continue;
+                        if (!IsCustom(p.Info().DefaultOutfit.ColorId)) continue;
 
                         byte to = (byte)FreeColourFor(p);
                         p.RpcSetColor(to);
@@ -337,7 +337,7 @@ namespace UnknownsCollection {
                         // in between is his own choice and ends the grant (Restore).
                         if (grants.TryGetValue(p.PlayerId, out var g0)) { g0.MovedTo = to; grants[p.PlayerId] = g0; }
                         UnknownsCollectionPlugin.Logger?.LogInfo(
-                            $"[UCColors] {p.Data.PlayerName} was moved off a custom colour to {to}: "
+                            $"[UCColors] {p.Info().PlayerName} was moved off a custom colour to {to}: "
                             + "somebody in the lobby does not have this mod and could not render it.");
                     }
                 } catch (Exception e) {
@@ -366,7 +366,7 @@ namespace UnknownsCollection {
                 if (!UCColorGrant.InLobby()) { lastClients = -1; return; }
 
                 int clients = 0;
-                try { clients = AmongUsClient.Instance.allClients?.Count ?? 0; } catch { }
+                try { clients = UCFast.Client.allClients?.Count ?? 0; } catch { }
                 if (clients != lastClients) {
                     lastClients = clients;
                     foreach (var kv in FilledSlots()) UCColorGrant.BroadcastSlot(kv.Key, kv.Value);
@@ -379,25 +379,25 @@ namespace UnknownsCollection {
                  * information, and it is available to everybody, so it is read off the players
                  * first. The order matters: read while things are still right, act when they break.
                  */
-                foreach (var p in PlayerControl.AllPlayerControls) {
-                    if (p == null || p.Data == null || p.Data.Disconnected) continue;
-                    int worn = p.Data.DefaultOutfit.ColorId;
+                foreach (var p in UCFast.Players) {
+                    if (p.Gone() || p.Info().Gone() || p.Info().Disconnected) continue;
+                    int worn = p.Info().DefaultOutfit.ColorId;
                     if (IsCustom(worn) && TryGetSlot(worn, out _)) RememberGrant(p, worn);
                 }
 
                 if (grants.Count == 0) return;
-                foreach (var p in PlayerControl.AllPlayerControls) {
-                    if (p == null || p.Data == null || p.Data.Disconnected) continue;
+                foreach (var p in UCFast.Players) {
+                    if (p.Gone() || p.Info().Gone() || p.Info().Disconnected) continue;
                     if (!grants.TryGetValue(p.PlayerId, out var g)) continue;
                     // The id is the same; is the PERSON? If not, the record belongs to somebody who
                     // has left and it dies here rather than colouring his successor.
                     if (g.Who != Ident(p)) { grants.Remove(p.PlayerId); continue; }
                     int slot = g.Slot;
-                    if (p.Data.DefaultOutfit.ColorId == slot) continue;
+                    if (p.Info().DefaultOutfit.ColorId == slot) continue;
                     if (g.MovedTo >= 0) {
-                        if (p.Data.DefaultOutfit.ColorId != g.MovedTo) {
+                        if (p.Info().DefaultOutfit.ColorId != g.MovedTo) {
                             grants.Remove(p.PlayerId);
-                            UnknownsCollectionPlugin.Logger?.LogInfo($"[UCColors] {p.Data.PlayerName} picked another colour after being moved off his grant - not restored.");
+                            UnknownsCollectionPlugin.Logger?.LogInfo($"[UCColors] {p.Info().PlayerName} picked another colour after being moved off his grant - not restored.");
                             continue;
                         }
                         g.MovedTo = -1;
@@ -407,7 +407,7 @@ namespace UnknownsCollection {
                     UCColorGrant.BroadcastSlot(slot, rgb);
                     p.RpcSetColor((byte)slot);
                     UnknownsCollectionPlugin.Logger?.LogInfo(
-                        $"[UCColors] restored {p.Data.PlayerName} to slot {slot} "
+                        $"[UCColors] restored {p.Info().PlayerName} to slot {slot} "
                         + $"(#{rgb.r:X2}{rgb.g:X2}{rgb.b:X2}); the colour index had been reset.");
                 }
             }

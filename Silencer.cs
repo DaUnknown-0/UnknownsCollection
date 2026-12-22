@@ -38,7 +38,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Silencer {
         // ---- Theme ----
-        public static readonly Color Color = Palette.ImpostorRed; // impostor role -> red role tag
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed; // impostor role -> red role tag
         private static readonly Color MarkColor = new Color(1f, 0.31f, 0.31f); // red mute marker
         // Red mute marker shown next to a muted player's name (everyone sees it), built per-frame with
         // a fade-in alpha by MarkerWithAlpha() below (the "MUTED" substring itself never changes, so
@@ -142,16 +142,15 @@ namespace UnknownsCollection {
         // ====================================================================
         // Helpers
         // ====================================================================
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool InMeeting() => UCFast.InMeeting;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalSilencer() =>
-            silencer != null && PlayerControl.LocalPlayer != null && silencer.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            UCFast.IsMe(silencer);
         public static bool IsSilenced(byte id) => active && silencedIds.Contains(id);
         public static bool LocalIsSilenced() =>
-            PlayerControl.LocalPlayer != null && IsSilenced(PlayerControl.LocalPlayer.PlayerId);
+            UCFast.Me.Exists() && IsSilenced(UCFast.Me.PlayerId);
 
         private static int TargetsPerRoundValue() =>
             TargetsPerRound != null ? Mathf.RoundToInt(TargetsPerRound.getFloat()) : 1;
@@ -370,8 +369,8 @@ namespace UnknownsCollection {
             // No-op when that mod is absent - see UCShieldBridge.
             using (UCShieldBridge.Peaceful())
                 currentTarget = PlayerControlFixedUpdatePatch.setTarget(onlyCrew);
-            if (currentTarget == null && extra == 2) currentTarget = PlayerControl.LocalPlayer; // self
-            if (currentTarget != null) PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, MarkColor);
+            if (currentTarget.Gone() && extra == 2) currentTarget = UCFast.Me; // self
+            if (currentTarget.Exists()) PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, MarkColor);
         }
 
         // Append the red mute marker to every muted player's name so EVERYONE can see who is muted (and
@@ -390,9 +389,9 @@ namespace UnknownsCollection {
             // The [MUTED] marker is shown ONLY inside a meeting — never in-game. Showing it in-game would
             // reveal that a player was marked (and therefore expose the Silencer) before the meeting even
             // starts; the target's identity as the muted player must stay secret until the meeting.
-            if (MeetingHud.Instance == null) return;
-            foreach (var pva in MeetingHud.Instance.playerStates) {
-                if (pva == null || pva.NameText == null || !silencedIds.Contains(pva.TargetPlayerId)) continue;
+            if (!UCFast.MeetingUp) return;
+            foreach (var pva in UCFast.Meeting.playerStates) {
+                if (pva.Gone() || pva.NameText.Gone() || !silencedIds.Contains(pva.TargetPlayerId)) continue;
                 if (pva.NameText.text.Contains("<color=#FF5050")) continue; // already appended this frame (defensive)
 
                 if (!markerRevealStart.TryGetValue(pva.TargetPlayerId, out float start)) {
@@ -403,15 +402,15 @@ namespace UnknownsCollection {
                 byte alpha = (byte)Mathf.RoundToInt(255f * t);
                 pva.NameText.text += MarkerWithAlpha(alpha);
 
-                if (pva.transform != null && t < 1f) {
+                if (pva.transform.Exists() && t < 1f) {
                     if (!punchBase.TryGetValue(pva.TargetPlayerId, out var baseScale)) {
-                        baseScale = pva.transform.localScale;
+                        baseScale = pva.LocalScale();
                         punchBase[pva.TargetPlayerId] = baseScale;
                     }
-                    pva.transform.localScale = baseScale * (1f + 0.10f * (1f - t) * Mathf.Sin(t * Mathf.PI));
-                } else if (pva.transform != null && punchBase.TryGetValue(pva.TargetPlayerId, out var endScale)) {
+                    pva.SetLocalScale(baseScale * (1f + 0.10f * (1f - t) * Mathf.Sin(t * Mathf.PI)));
+                } else if (pva.transform.Exists() && punchBase.TryGetValue(pva.TargetPlayerId, out var endScale)) {
                     // Punch over: put the starting scale back once, then leave the card to its owner.
-                    pva.transform.localScale = endScale;
+                    pva.SetLocalScale(endScale);
                     punchBase.Remove(pva.TargetPlayerId);
                 }
             }
@@ -441,9 +440,9 @@ namespace UnknownsCollection {
         static class MeetingUpdatePatch {
             public static void Postfix(MeetingHud __instance) {
                 try {
-                    if (!active || __instance == null) return;
+                    if (!active || __instance.Gone()) return;
                     foreach (var pva in __instance.playerStates) {
-                        if (pva == null || !silencedIds.Contains(pva.TargetPlayerId)) continue;
+                        if (pva.Gone() || !silencedIds.Contains(pva.TargetPlayerId)) continue;
                         if (pva.VotedFor == byte.MaxValue) pva.VotedFor = MissedVote; // exclude from "all voted"
                     }
                 } catch (Exception e) {
@@ -504,7 +503,7 @@ namespace UnknownsCollection {
         // The button names what it will do: SILENCE on someone else, MUTE SELF on the fallback.
         private static void UpdateButtonLabel() {
             if (silenceButton == null || !IsLocalSilencer()) return;
-            bool self = currentTarget != null && currentTarget == PlayerControl.LocalPlayer;
+            bool self = currentTarget.Exists() && UCFast.Same(currentTarget, UCFast.Me);
             if (self == labelShowsSelf) return;
             labelShowsSelf = self;
             silenceButton.buttonText = UCLocalization.Tr(self ? "uc.ui.silencer.button_self" : "uc.ui.silencer.button_silence");
@@ -534,9 +533,9 @@ namespace UnknownsCollection {
                             silenceButton.Timer = silenceButton.MaxTimer;
                         },
                         () => active && IsLocalSilencer()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead
                               && marksLeftThisRound > 0,
-                        () => PlayerControl.LocalPlayer.CanMove && currentTarget != null,
+                        () => UCFast.Me.CanMove && currentTarget.Exists(),
                         () => { },
                         sprite,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.lowerRowCenter,
@@ -556,7 +555,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || silencer == null || p == null || p != silencer || __result == null) return;
+                    if (!active || silencer.Gone() || p.Gone() || !UCFast.Same(p, silencer) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) {

@@ -96,7 +96,7 @@ namespace UnknownsCollection {
 
         // ---- auditor panel ----
         private static void EnsurePanel() {
-            if (panel != null) return;
+            if (panel.Exists()) return;
             var hud = HudManager.Instance;
             if (hud == null) return;
             var go = new GameObject("AuditorPanel");
@@ -216,20 +216,20 @@ namespace UnknownsCollection {
             public static void Postfix() {
                 try {
                     // victim notice timeout
-                    if (notice != null && notice.gameObject.activeSelf && Time.time > noticeUntil)
-                        notice.gameObject.SetActive(false);
+                    if (notice.Exists() && notice.IsOn() && Time.time > noticeUntil)
+                        notice.Show(false);
 
                     bool show = Auditor.IsLocalAuditor()
-                                && PlayerControl.LocalPlayer.Data != null
-                                && !PlayerControl.LocalPlayer.Data.IsDead
-                                && MeetingHud.Instance == null;
+                                && UCFast.Me.Info().Exists()
+                                && !UCFast.Me.Info().IsDead
+                                && !UCFast.MeetingUp;
                     if (!show) {
-                        if (panel != null && panel.gameObject.activeSelf) panel.gameObject.SetActive(false);
+                        if (panel.Exists() && panel.IsOn()) panel.Show(false);
                         return;
                     }
                     EnsurePanel();
-                    if (panel == null) return;
-                    if (!panel.gameObject.activeSelf) panel.gameObject.SetActive(true);
+                    if (panel.Gone()) return;
+                    if (!panel.IsOn()) panel.Show(true);
 
                     // AUDIT-2026-08-16: only rebuild the text when something visible could have
                     // changed since the last rebuild, or when the throttle window has elapsed (that

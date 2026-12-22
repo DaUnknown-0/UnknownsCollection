@@ -54,8 +54,8 @@ namespace UnknownsCollection {
 
         private static bool InLobby() {
             try {
-                var c = AmongUsClient.Instance;
-                return c != null && c.GameState == InnerNet.InnerNetClient.GameStates.Joined && LobbyBehaviour.Instance != null;
+                var c = UCFast.Client;
+                return c.Exists() && c.GameState == InnerNet.InnerNetClient.GameStates.Joined && LobbyBehaviour.Instance.Exists();
             } catch { return false; }
         }
 

@@ -164,21 +164,21 @@ namespace UnknownsCollection {
         // as the player's own colour (playtest 2026-07-28: purple legs under the pelt).
         private static void ApplyWolfLook() {
             try {
-                if (lookOwner == null || lookOwner.Data == null || GlobalCamoActive()) return;
-                lookOwner.setLook(lookOwner.Data.PlayerName, 6, UCHats.WerewolfHatId, "", "", "");
+                if (lookOwner.Gone() || lookOwner.Info().Gone() || GlobalCamoActive()) return;
+                lookOwner.setLook(lookOwner.Info().PlayerName, 6, UCHats.WerewolfHatId, "", "", "");
             } catch (Exception e) { WarnOnce(e); }
         }
 
         private static bool WearsWolfHat() {
             try {
-                var hp = lookOwner != null && lookOwner.cosmetics != null ? lookOwner.cosmetics.hat : null;
-                return hp != null && hp.Hat != null && hp.Hat.ProductId == UCHats.WerewolfHatId;
+                var hp = lookOwner.Exists() && lookOwner.cosmetics.Exists() ? lookOwner.cosmetics.hat : null;
+                return hp.Exists() && hp.Hat.Exists() && hp.Hat.ProductId == UCHats.WerewolfHatId;
             } catch { return true; } // a broken probe must never turn into a per-frame setLook storm
         }
 
         private static void ResetScale(PlayerControl p) {
             try {
-                if (p == null) return;
+                if (p.Gone()) return;
                 p.transform.localScale = new Vector3(VanillaScale, VanillaScale, 1f);
                 var col = p.Collider != null ? p.Collider.TryCast<CircleCollider2D>() : null;
                 if (col != null) {
@@ -223,13 +223,13 @@ namespace UnknownsCollection {
             [HarmonyPriority(Priority.Low)]
             public static void Postfix() {
                 try {
-                    if (lookPhase == LookPhase.None || lookOwner == null || lookOwner.cosmetics == null) return;
-                    var me = PlayerControl.LocalPlayer;
-                    if (me == null || me.Data == null) return;
-                    if (me.Data.IsDead) return;                            // ghosts see everything
+                    if (lookPhase == LookPhase.None || lookOwner.Gone() || lookOwner.cosmetics.Gone()) return;
+                    var me = UCFast.Me;
+                    if (me.Gone() || me.Info().Gone()) return;
+                    if (me.Info().IsDead) return;                            // ghosts see everything
                     if (me.PlayerId == lookOwner.PlayerId) return;         // his own tag stays for him
                     var tag = lookOwner.cosmetics.nameText;
-                    if (tag != null && !string.IsNullOrEmpty(tag.text)) tag.text = "";
+                    if (tag.Exists() && !string.IsNullOrEmpty(tag.text)) tag.text = "";
                 } catch { }   // a broken frame must never take the HUD down with it
             }
         }
@@ -240,8 +240,8 @@ namespace UnknownsCollection {
 
         private static void TickLook() {
             if (lookPhase == LookPhase.None) return;
-            if (lookOwner == null || lookOwner.Data == null
-                || lookOwner.Data.Disconnected || lookOwner.Data.IsDead) { ClearLook(); return; }
+            if (lookOwner.Gone() || lookOwner.Info().Gone()
+                || lookOwner.Info().Disconnected || lookOwner.Info().IsDead) { ClearLook(); return; }
 
             switch (lookPhase) {
                 case LookPhase.DarkToWolf:
@@ -281,16 +281,16 @@ namespace UnknownsCollection {
             [HarmonyPriority(Priority.Low)]
             public static void Postfix(PlayerControl __instance) {
                 try {
-                    if (lookPhase != LookPhase.Wolf || lookOwner == null || __instance == null) return;
+                    if (lookPhase != LookPhase.Wolf || lookOwner.Gone() || __instance.Gone()) return;
                     if (__instance.PlayerId != lookOwner.PlayerId) return;
                     // Same gate as TOR's own postfix: outside a running round it never writes 0.7,
                     // so we must not write 1.05 either.
-                    if (AmongUsClient.Instance == null
-                        || AmongUsClient.Instance.GameState != InnerNet.InnerNetClient.GameStates.Started) return;
+                    if (UCFast.Client.Gone()
+                        || UCFast.Client.GameState != InnerNet.InnerNetClient.GameStates.Started) return;
                     float scale = VanillaScale * WolfScaleFactor;
-                    __instance.transform.localScale = new Vector3(scale, scale, 1f);
-                    var col = __instance.Collider != null ? __instance.Collider.TryCast<CircleCollider2D>() : null;
-                    if (col != null) col.radius = Mini.defaultColliderRadius * VanillaScale / scale;
+                    __instance.SetLocalScale(new Vector3(scale, scale, 1f));
+                    var col = __instance.Collider.Exists() ? __instance.Collider.TryCast<CircleCollider2D>() : null;
+                    if (col.Exists()) col.radius = Mini.defaultColliderRadius * VanillaScale / scale;
                 } catch { }
             }
         }
@@ -299,7 +299,7 @@ namespace UnknownsCollection {
         // Blood ring
         // ==================================================================================
 
-        public static void SpawnBloodRing(Vector2 at) {
+        public static void SpawnBloodRing(UnityEngine.Vector2 at) {
             try {
                 var sprite = UCAssets.WerewolfBloodRing;
                 if (sprite == null) return;
@@ -323,11 +323,11 @@ namespace UnknownsCollection {
         private static void TickRings() {
             for (int i = rings.Count - 1; i >= 0; i--) {
                 var r = rings[i];
-                if (r.go == null || r.sr == null) { rings.RemoveAt(i); continue; }
+                if (r.go.Gone() || r.sr.Gone()) { rings.RemoveAt(i); continue; }
                 float t = Mathf.Clamp01((Time.time - r.start) / RingBloomSecs);
                 float ease = 1f - (1f - t) * (1f - t);       // ease-out bloom
-                r.sr.color = new Color(1f, 1f, 1f, RingAlpha * ease);
-                r.go.transform.localScale = Vector3.one * (0.55f + 0.45f * ease);
+                r.sr.SetTint(new Color(1f, 1f, 1f, RingAlpha * ease));
+                r.go.SetLocalScale(Vector3.one * (0.55f + 0.45f * ease));
             }
         }
 
@@ -335,7 +335,7 @@ namespace UnknownsCollection {
         // Transform flare
         // ==================================================================================
 
-        public static void SpawnFlare(Vector2 at, float life = 0.55f) {
+        public static void SpawnFlare(UnityEngine.Vector2 at, float life = 0.55f) {
             try {
                 var sprite = UCAssets.WerewolfFormSprite;
                 if (sprite == null) return;
@@ -353,15 +353,15 @@ namespace UnknownsCollection {
         private static void TickFlares() {
             for (int i = flares.Count - 1; i >= 0; i--) {
                 var f = flares[i];
-                if (f.go == null || f.sr == null || Time.time - f.start >= f.life) {
-                    if (f.go != null) UnityEngine.Object.Destroy(f.go);
+                if (f.go.Gone() || f.sr.Gone() || Time.time - f.start >= f.life) {
+                    if (f.go.Exists()) UnityEngine.Object.Destroy(f.go);
                     flares.RemoveAt(i);
                     continue;
                 }
                 float t = (Time.time - f.start) / f.life;
                 float alpha = t < 0.25f ? t / 0.25f : 1f - (t - 0.25f) / 0.75f;
-                f.sr.color = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha) * 0.9f);
-                f.go.transform.localScale = Vector3.one * (0.6f + 0.9f * t);
+                f.sr.SetTint(new Color(1f, 1f, 1f, Mathf.Clamp01(alpha) * 0.9f));
+                f.go.SetLocalScale(Vector3.one * (0.6f + 0.9f * t));
             }
         }
 
@@ -394,7 +394,22 @@ namespace UnknownsCollection {
         private static Sprite[] deathFrames;
         private static bool deathFramesTried;
 
+        // In the lobby: a scene that did not play since the last lobby gives its frames back (4.8 MB each).
+        private static bool deathUsed, victoryUsed;
+        internal static void FreeIdle() {
+            if (!deathUsed && deathFrames != null && deathSeqs.Count == 0 && DeathCarcass.Gone()) {
+                UCAssets.Free(deathFrames);
+                deathFrames = null; deathFramesTried = false;
+            }
+            if (!victoryUsed && victoryFrames != null) {
+                UCAssets.Free(victoryFrames);
+                victoryFrames = null; victoryFramesTried = false;
+            }
+            deathUsed = victoryUsed = false;
+        }
+
         private static void LoadDeathFrames() {
+            deathUsed = true;
             if (deathFramesTried) return;
             deathFramesTried = true;
             var frames = new Sprite[DeathFrameCount];
@@ -413,7 +428,7 @@ namespace UnknownsCollection {
         // "at" is a snapshot of the beast's position taken by the CALLER before anything about the
         // kill runs (Prefix, before the murder itself) - the victim's cosmetics/GameObject state after
         // that point is irrelevant, this is a free-floating world sprite, not parented to the player.
-        public static void PlaySilverDeath(Vector2 at) {
+        public static void PlaySilverDeath(UnityEngine.Vector2 at) {
             try {
                 LoadDeathFrames();
                 if (deathFrames == null) {
@@ -437,12 +452,12 @@ namespace UnknownsCollection {
         private static void TickDeathSeqs() {
             for (int i = deathSeqs.Count - 1; i >= 0; i--) {
                 var d = deathSeqs[i];
-                if (d.go == null || d.sr == null) { deathSeqs.RemoveAt(i); continue; }
+                if (d.go.Gone() || d.sr.Gone()) { deathSeqs.RemoveAt(i); continue; }
                 float t = Time.time - d.start;
 
                 if (!d.soundPlayed && t >= DeathSoundDelay) {
                     d.soundPlayed = true;
-                    UCAssets.PlayWerewolfSilverAt(d.go.transform.position);
+                    UCAssets.PlayWerewolfSilverAt(d.go.WorldPos());
                 }
 
                 float animSecs = DeathFrameCount / DeathFps;
@@ -493,6 +508,7 @@ namespace UnknownsCollection {
         private static bool victoryFramesTried;
 
         private static void LoadVictoryFrames() {
+            victoryUsed = true;
             if (victoryFramesTried) return;
             victoryFramesTried = true;
             var frames = new Sprite[VictoryFrameCount];
@@ -596,7 +612,7 @@ namespace UnknownsCollection {
 
             private void Update() {
                 try {
-                    if (root == null) { Destroy(this); return; }
+                    if (root.Gone()) { Destroy(this); return; }
                     float t = Time.time - startTime;
                     float animSecs = VictoryFrameCount / VictoryFps;
                     float endAt = AnimStart + animSecs + HoldSecs;
@@ -629,16 +645,16 @@ namespace UnknownsCollection {
                     }
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogWarning($"[Werewolf] victory scene tick: {e.Message}");
-                    if (root != null) Destroy(root);
+                    if (root.Exists()) Destroy(root);
                     root = null;
                     Destroy(this);
                 }
             }
 
             private static void SetA(SpriteRenderer sr, float alpha) {
-                if (sr == null) return;
-                var c = sr.color;
-                sr.color = new Color(c.r, c.g, c.b, Mathf.Clamp01(alpha));
+                if (sr.Gone()) return;
+                var c = sr.Tint();
+                sr.SetTint(new Color(c.r, c.g, c.b, Mathf.Clamp01(alpha)));
             }
         }
 

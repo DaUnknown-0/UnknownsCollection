@@ -671,12 +671,12 @@ namespace UnknownsCollection {
             public static void Postfix(PlayerPhysics __instance) {
                 try {
                     if (tunes.Count == 0) return;
-                    if (!__instance.AmOwner || __instance.myPlayer == null || __instance.myPlayer.Data == null) return;
+                    if (!__instance.Mine() || __instance.myPlayer.Gone() || __instance.myPlayer.Info().Gone()) return;
                     float m = SpeedMult(__instance.myPlayer.PlayerId);
                     if (Mathf.Abs(m - 1f) < 0.0001f) return;
-                    if (GameData.Instance == null) return;
-                    if (__instance.myPlayer.Data.IsDead || !__instance.myPlayer.CanMove) return; // Freeze/Trap respektieren
-                    __instance.body.velocity *= m;
+                    if (GameData.Instance.Gone()) return;
+                    if (__instance.myPlayer.Info().IsDead || !__instance.myPlayer.CanMove) return; // Freeze/Trap respektieren
+                    __instance.body.ScaleVelocity(m);
                 } catch { }
             }
         }
@@ -686,11 +686,11 @@ namespace UnknownsCollection {
             public static void Postfix(CustomNetworkTransform __instance) {
                 try {
                     if (tunes.Count == 0) return;
-                    if (__instance.AmOwner || __instance.myPlayer == null || __instance.myPlayer.Data == null) return;
+                    if (__instance.Mine() || __instance.myPlayer.Gone() || __instance.myPlayer.Info().Gone()) return;
                     float m = SpeedMult(__instance.myPlayer.PlayerId);
                     if (Mathf.Abs(m - 1f) < 0.0001f) return;
-                    if (__instance.myPlayer.Data.IsDead) return;
-                    __instance.body.velocity *= m;
+                    if (__instance.myPlayer.Info().IsDead) return;
+                    __instance.body.ScaleVelocity(m);
                 } catch { }
             }
         }
@@ -715,8 +715,8 @@ namespace UnknownsCollection {
                     // ihn beim Handcuff auf EffectDuration und beendet den Effekt bei <= 0), und
                     // die Handcuff-Sperre ist eine Fremdwirkung des Deputy, kein eigener Cooldown.
                     if (__instance.HasEffect && __instance.isEffectActive) return;
-                    var me = PlayerControl.LocalPlayer;
-                    if (me == null) return;
+                    var me = UCFast.Me;
+                    if (me.Gone()) return;
                     float mult = CdMult(me.PlayerId);
                     if (Mathf.Abs(mult - 1f) < 0.0001f) return;
                     float delta = __state - __instance.Timer;
@@ -750,7 +750,7 @@ namespace UnknownsCollection {
             public static void Postfix(PlayerControl __instance, float __state) {
                 try {
                     if (tunes.Count == 0) return;
-                    if (!__instance.AmOwner) return;
+                    if (!__instance.Mine()) return;
                     float mult = CdMult(__instance.PlayerId);
                     if (Mathf.Abs(mult - 1f) < 0.0001f) return;
                     float delta = __state - __instance.killTimer;
@@ -806,19 +806,19 @@ namespace UnknownsCollection {
             public static void Postfix(HudManager __instance) {
                 try {
                     if (tunes.Count == 0) return;
-                    if (__instance == null || __instance.ImpostorVentButton == null || __instance.UseButton == null) return;
-                    var lp = PlayerControl.LocalPlayer;
-                    if (lp == null || lp.Data == null) return;
-                    if (lp.Data.Role != null && lp.Data.Role.IsImpostor) return; // impostors vent natively
+                    if (__instance.Gone() || __instance.ImpostorVentButton.Gone() || __instance.UseButton.Gone()) return;
+                    var lp = UCFast.Me;
+                    if (lp.Gone() || lp.Info().Gone()) return;
+                    if (lp.Info().Role.Exists() && lp.Info().Role.IsImpostor) return; // impostors vent natively
                     if (!VentGranted(lp.PlayerId)) return;
 
                     var vb = __instance.ImpostorVentButton;
-                    if (!vb.isActiveAndEnabled) return;
+                    if (!vb.IsUp()) return;
 
                     occupied.Clear();
                     foreach (var b in TheOtherRoles.Objects.CustomButton.buttons) {
                         if (b == null || b.mirror) continue;
-                        if (b.actionButtonGameObject == null || !b.actionButtonGameObject.activeSelf) continue;
+                        if (b.actionButtonGameObject.Gone() || !b.actionButtonGameObject.IsOn()) continue;
                         occupied.Add(b.PositionOffset);
                     }
 
@@ -830,8 +830,8 @@ namespace UnknownsCollection {
                         if (free) { chosen = slot; break; }
                     }
 
-                    Vector3 u = __instance.UseButton.transform.position;
-                    vb.transform.position = new Vector3(u.x + chosen.x, u.y + chosen.y, u.z - 1f);
+                    Vector3 u = __instance.UseButton.WorldPos();
+                    vb.SetWorldPos(new Vector3(u.x + chosen.x, u.y + chosen.y, u.z - 1f));
                 } catch { }
             }
         }
@@ -857,9 +857,9 @@ namespace UnknownsCollection {
             public static void Postfix(HudManager __instance) {
                 try {
                     if (tunes.Count == 0) return;
-                    var me = PlayerControl.LocalPlayer;
-                    if (me == null || !VentBanned(me.PlayerId) || me.inVent) return;
-                    if (__instance.ImpostorVentButton != null && __instance.ImpostorVentButton.isActiveAndEnabled)
+                    var me = UCFast.Me;
+                    if (me.Gone() || !VentBanned(me.PlayerId) || me.inVent) return;
+                    if (__instance.ImpostorVentButton.Exists() && __instance.ImpostorVentButton.IsUp())
                         __instance.ImpostorVentButton.Hide();
                 } catch { }
             }

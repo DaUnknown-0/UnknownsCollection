@@ -36,9 +36,9 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsCollection {
     public static class CursedPirate {
-        public static readonly Color Color = Palette.ImpostorRed;
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed;
         // the mark's colour for the teammates: old gold, like a treasure map's X
-        public static readonly Color MarkColor = new Color(1f, 0.78f, 0.2f);
+        public static readonly UnityEngine.Color MarkColor = new Color(1f, 0.78f, 0.2f);
 
         // ---- Options (IDs 1774-1779) ----
         public static CustomOption SpawnRate;
@@ -93,21 +93,21 @@ namespace UnknownsCollection {
         public static void TryPatch(Harmony harmony) => UCRpc.Register(RpcId, HandleModuleRpc);
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
-        private static bool Alive(PlayerControl p) => p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
-        private static bool IsImpostor(PlayerControl p) => p != null && p.Data != null && p.Data.Role != null && p.Data.Role.IsImpostor;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool InMeeting() => UCFast.InMeeting;
+        private static bool Alive(PlayerControl p) => UCFast.IsAlive(p);
+        private static bool IsImpostor(PlayerControl p) => p.Exists() && p.Info().Exists() && p.Info().Role.Exists() && p.Info().Role.IsImpostor;
         // Players TOR shows to the Impostors as one of their own (Helpers.cs: Spy, red Sidekick/Jackal).
         // A mark on one of them would tell the living Impostors he is no teammate, so they are no target.
         private static bool LooksLikeTeammate(PlayerControl p) =>
-            p != null && (p == Spy.spy || (p == Sidekick.sidekick && Sidekick.wasTeamRed) || (p == Jackal.jackal && Jackal.wasTeamRed));
+            p.Exists() && (UCFast.Same(p, Spy.spy) || (UCFast.Same(p, Sidekick.sidekick) && Sidekick.wasTeamRed) || (UCFast.Same(p, Jackal.jackal) && Jackal.wasTeamRed));
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         private static int ImpostorCount() => PlayerControl.AllPlayerControls.ToArray().Count(IsImpostor);
         public static bool IsLocalPirate() =>
-            active && pirate != null && PlayerControl.LocalPlayer != null && pirate.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(pirate);
         private static bool TeammateAlive() =>
-            pirate != null && PlayerControl.AllPlayerControls.ToArray().Any(p => Alive(p) && IsImpostor(p) && p.PlayerId != pirate.PlayerId);
+            pirate.Exists() && UCFast.Players.Any(p => Alive(p) && IsImpostor(p) && p.PlayerId != pirate.PlayerId);
         private static int MarkLimit => MarkLimits[Mathf.Clamp(MarksPerGame?.getSelection() ?? 0, 0, MarkLimits.Length - 1)];
         private static float ShowFor => ShowSeconds?.getFloat() ?? 4f;
 
@@ -198,10 +198,10 @@ namespace UnknownsCollection {
                 try {
                     if (!active) return;
                     // the Pirate's own client: one line when the curse takes over
-                    if (IsLocalPirate() && !curseNoticeShown && PlayerControl.LocalPlayer.Data != null
-                        && PlayerControl.LocalPlayer.Data.IsDead && !InMeeting()) {
+                    if (IsLocalPirate() && !curseNoticeShown && UCFast.Me.Info().Exists()
+                        && UCFast.Me.Info().IsDead && !InMeeting()) {
                         curseNoticeShown = true;
-                        try { HudManager.Instance?.Chat?.AddChat(PlayerControl.LocalPlayer, UCLocalization.Tr("uc.ui.cursedpirate.cursed")); } catch { }
+                        try { UCFast.Hud?.Chat?.AddChat(UCFast.Me, UCLocalization.Tr("uc.ui.cursedpirate.cursed")); } catch { }
                     }
                     // the ghost's target outline
                     if (SpyglassUsable()) {
@@ -210,14 +210,14 @@ namespace UnknownsCollection {
                     } else currentTarget = null;
 
                     if (marks.Count == 0) return;
-                    var me = PlayerControl.LocalPlayer;
+                    var me = UCFast.Me;
                     bool canSee = Alive(me) && IsImpostor(me) && !InMeeting();
                     foreach (var id in marks.Keys.ToList()) {
-                        var t = Helpers.playerById(id);
+                        var t = UCFast.Player(id);
                         if (!canSee || Time.time >= marks[id] || !Alive(t)) { DropMark(id); continue; }
-                        if (!arrows.TryGetValue(id, out var a) || a?.arrow == null) { a = new Arrow(MarkColor); arrows[id] = a; }
-                        a.Update(t.transform.position, MarkColor);
-                        a.arrow.SetActive(true);
+                        if (!arrows.TryGetValue(id, out var a) || (a?.arrow).Gone()) { a = new Arrow(MarkColor); arrows[id] = a; }
+                        a.Update(t.WorldPos(), MarkColor);
+                        a.arrow.Show(true);
                     }
                 } catch { }
             }
@@ -227,23 +227,23 @@ namespace UnknownsCollection {
         static class MapPatch {
             public static void Postfix(MapBehaviour __instance) {
                 try {
-                    if (!active || __instance == null || __instance.HerePoint == null) return;
+                    if (!active || __instance.Gone() || __instance.HerePoint.Gone()) return;
                     var ship = MapUtilities.CachedShipStatus;
-                    if (ship == null) return;
+                    if (ship.Gone()) return;
                     foreach (var kv in marks) {
-                        var t = Helpers.playerById(kv.Key);
-                        if (t == null) continue;
-                        Vector3 v = t.transform.position;
+                        var t = UCFast.Player(kv.Key);
+                        if (t.Gone()) continue;
+                        Vector3 v = t.WorldPos();
                         v /= ship.MapScale;
-                        v.x *= Mathf.Sign(ship.transform.localScale.x);
+                        v.x *= Mathf.Sign(ship.LocalScale().x);
                         v.z = -2.2f;
-                        if (!mapPoints.TryGetValue(kv.Key, out var dot) || dot == null) {
+                        if (!mapPoints.TryGetValue(kv.Key, out var dot) || dot.Gone()) {
                             dot = UnityEngine.Object.Instantiate(__instance.HerePoint, __instance.HerePoint.transform.parent, true);
-                            dot.enabled = true;
+                            dot.SetOn(true);
                             t.SetPlayerMaterialColors(dot);
                             mapPoints[kv.Key] = dot;
                         }
-                        dot.transform.localPosition = v;
+                        dot.SetLocalPos(v);
                     }
                 } catch { }
             }
@@ -256,18 +256,18 @@ namespace UnknownsCollection {
 
         // ---- the ghost's spyglass ----
         private static bool SpyglassUsable() =>
-            IsLocalPirate() && PlayerControl.LocalPlayer.Data != null && PlayerControl.LocalPlayer.Data.IsDead && !InMeeting()
+            IsLocalPirate() && UCFast.Me.Info().Exists() && UCFast.Me.Info().IsDead && !InMeeting()
             && (MarkLimit == 0 || marksUsed < MarkLimit);
 
         private static PlayerControl NearestTarget() {
-            var lp = PlayerControl.LocalPlayer;
-            if (lp == null) return null;
-            Vector2 pos = lp.GetTruePosition();
+            var lp = UCFast.Me;
+            if (lp.Gone()) return null;
+            Vector2 pos = lp.TruePos();
             PlayerControl best = null;
             float bestD = Range;
-            foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
+            foreach (var p in UCFast.Players) {
                 if (!Alive(p) || IsImpostor(p) || LooksLikeTeammate(p) || p.PlayerId == lp.PlayerId) continue;
-                float d = Vector2.Distance(pos, p.GetTruePosition());
+                float d = Vector2.Distance(pos, p.TruePos());
                 if (d < bestD) { bestD = d; best = p; }
             }
             return best;
@@ -287,7 +287,7 @@ namespace UnknownsCollection {
                             spyglassButton.Timer = spyglassButton.MaxTimer;
                         },
                         SpyglassUsable,
-                        () => currentTarget != null && TeammateAlive(),
+                        () => currentTarget.Exists() && TeammateAlive(),
                         () => { if (spyglassButton != null) spyglassButton.Timer = spyglassButton.MaxTimer; },
                         sprite,
                         CustomButton.ButtonPositions.upperRowCenter,
@@ -327,7 +327,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || pirate == null || p == null || p != pirate || __result == null) return;
+                    if (!active || pirate.Gone() || p.Gone() || !UCFast.Same(p, pirate) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++)
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) { __result[i] = CursedPirateInfo(); replaced = true; }

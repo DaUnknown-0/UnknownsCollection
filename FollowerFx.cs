@@ -38,7 +38,7 @@ namespace UnknownsCollection {
             UCFx.RegisterReset(Clear);
         }
 
-        public static void SpawnShift(Vector2 at) => Spawn(at, 0.9f, 16);
+        public static void SpawnShift(UnityEngine.Vector2 at) => Spawn(at, 0.9f, 16);
 
         private static void Spawn(Vector2 at, float life, int count) {
             try {
@@ -59,12 +59,13 @@ namespace UnknownsCollection {
         }
 
         private static void Tick() {
+            if (effects.Count == 0) return;
             try {
                 float now = Time.time;
                 for (int i = effects.Count - 1; i >= 0; i--) {
                     var e = effects[i];
-                    if (e.go == null || now - e.start >= e.life) {
-                        if (e.go != null) UnityEngine.Object.Destroy(e.go);
+                    if (e.go.Gone() || now - e.start >= e.life) {
+                        if (e.go.Exists()) UnityEngine.Object.Destroy(e.go);
                         effects.RemoveAt(i);
                         continue;
                     }
@@ -87,7 +88,7 @@ namespace UnknownsCollection {
         private static void Animate(Effect e, float t) {
             for (int i = 0; i < e.parts.Length; i++) {
                 var sr = e.parts[i];
-                if (sr == null) continue;
+                if (sr.Gone()) continue;
                 float u = Hash(e.seed + i);          // stable per-particle random 0..1
                 float v = Hash(e.seed + i * 7 + 3);
                 float ang = u * Mathf.PI * 2f + v * 1.5f;
@@ -108,18 +109,18 @@ namespace UnknownsCollection {
                 }
 
                 float swirl = ang + t * (isStreak ? 1.5f : 3.5f) * (u > 0.5f ? 1f : -1f);
-                sr.transform.localPosition = Rot(swirl, r);
+                sr.SetLocalPos(Rot(swirl, r));
                 sr.transform.localRotation = Quaternion.Euler(0, 0, swirl * Mathf.Rad2Deg);
 
                 if (isStreak) {
                     // Brief white flash right at the implode->explode turn - sells the "detonation".
                     float flash = Mathf.Clamp01(1f - Mathf.Abs(t - Split) * 5f);
-                    sr.transform.localScale = new Vector3(0.5f, 0.09f, 1f);
-                    sr.color = new Color(1f, 1f, 1f, Mathf.Clamp01(flash * 0.9f));
+                    sr.SetLocalScale(new Vector3(0.5f, 0.09f, 1f));
+                    sr.SetTint(new Color(1f, 1f, 1f, Mathf.Clamp01(flash * 0.9f)));
                 } else {
-                    sr.transform.localScale = Vector3.one * (isRing ? (0.20f + 0.10f * v) : (0.14f + 0.08f * v));
+                    sr.SetLocalScale(Vector3.one * (isRing ? (0.20f + 0.10f * v) : (0.14f + 0.08f * v)));
                     var c = Follower.Color;
-                    sr.color = new Color(c.r, c.g, c.b, Mathf.Clamp01(alpha * (0.55f + 0.45f * Flicker(i))));
+                    sr.SetTint(new Color(c.r, c.g, c.b, Mathf.Clamp01(alpha * (0.55f + 0.45f * Flicker(i)))));
                 }
             }
         }

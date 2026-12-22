@@ -31,7 +31,7 @@ namespace UnknownsCollection {
 
         public sealed class Relic {
             public int id;
-            public Vector2 pos;
+            public UnityEngine.Vector2 pos;
             public GameObject go;
             public SpriteRenderer body;
             public SpriteRenderer glow;
@@ -55,7 +55,7 @@ namespace UnknownsCollection {
 
         public static int RemainingCount => relics.Count;
 
-        public static void SpawnAll(List<Vector2> positions) {
+        public static void SpawnAll(List<UnityEngine.Vector2> positions) {
             try {
                 Clear();
                 for (int i = 0; i < positions.Count; i++)
@@ -67,7 +67,7 @@ namespace UnknownsCollection {
         }
 
         // Single relic - used by SpawnAll and by the task-progress extra spawns (RPC subtype 3).
-        public static void SpawnOne(int id, Vector2 pos) {
+        public static void SpawnOne(int id, UnityEngine.Vector2 pos) {
             try {
                 Ensure();
                 var r = new Relic { id = id, pos = pos };
@@ -110,8 +110,8 @@ namespace UnknownsCollection {
         }
 
         // Positions of all uncollected relics (host uses this to spread extra spawns).
-        public static List<Vector2> CurrentPositions() {
-            var list = new List<Vector2>(relics.Count);
+        public static List<UnityEngine.Vector2> CurrentPositions() {
+            var list = new List<UnityEngine.Vector2>(relics.Count);
             foreach (var r in relics) list.Add(r.pos);
             return list;
         }
@@ -128,7 +128,7 @@ namespace UnknownsCollection {
             return "none";
         }
 
-        public static Relic NearestRelic(Vector2 pos, float maxDist) {
+        public static Relic NearestRelic(UnityEngine.Vector2 pos, float maxDist) {
             Relic best = null;
             float bestD = maxDist;
             foreach (var r in relics) {
@@ -166,22 +166,22 @@ namespace UnknownsCollection {
                 float viewerAlpha = ViewerAlpha();
                 bool impostorSense = ImpostorSensing();
                 foreach (var r in relics) {
-                    if (r.go == null) continue;
+                    if (r.go.Gone()) continue;
                     // Idle bob + glow pulse + orbiting sparkles.
                     float bob = Mathf.Sin(now * 1.6f + r.id * 1.3f) * 0.06f;
-                    r.body.transform.localPosition = new Vector3(0f, 0.12f + bob, 0f);
-                    r.glow.transform.localPosition = new Vector3(0f, 0.10f + bob * 0.6f, 0.01f);
+                    r.body.SetLocalPos(new Vector3(0f, 0.12f + bob, 0f));
+                    r.glow.SetLocalPos(new Vector3(0f, 0.10f + bob * 0.6f, 0.01f));
                     // Channel feedback: the crystal being collected pulses visibly.
                     float pulse = Collector.ChannelingRelicId == r.id ? 1f + 0.15f * Mathf.Sin(now * 12f) : 1f;
-                    r.body.transform.localScale = Vector3.one * pulse;
+                    r.body.SetLocalScale(Vector3.one * pulse);
 
                     float targetAlpha = viewerAlpha;
                     // Only the impostor sense fades with distance; ghosts see every relic (the alpha
                     // threshold used before also caught the dead at 0.85 - Opus audit round 2).
                     if (targetAlpha > 0f && impostorSense) {
                         // Impostor sense: fade with distance inside the radius.
-                        float dist = PlayerControl.LocalPlayer != null
-                            ? Vector2.Distance(PlayerControl.LocalPlayer.GetTruePosition(), r.pos) : float.MaxValue;
+                        float dist = UCFast.Me.Exists()
+                            ? Vector2.Distance(UCFast.Me.TruePos(), r.pos) : float.MaxValue;
                         float radius = Collector.SenseRadius?.getFloat() ?? 5f;
                         targetAlpha = dist > radius ? 0f : viewerAlpha * (1f - dist / radius);
                     }
@@ -189,28 +189,27 @@ namespace UnknownsCollection {
                     r.currentAlpha = Mathf.MoveTowards(r.currentAlpha, targetAlpha, Time.deltaTime / 0.35f);
                     float a = r.currentAlpha;
 
-                    r.body.color = Tint(r.customBody ? Color.white : CrystalGold, a);
-                    r.glow.color = Tint(GlowGold, a * (0.28f + 0.12f * Mathf.Sin(now * 3f + r.id)));
+                    r.body.SetTint(Tint(r.customBody ? Color.white : CrystalGold, a));
+                    r.glow.SetTint(Tint(GlowGold, a * (0.28f + 0.12f * Mathf.Sin(now * 3f + r.id))));
                     for (int s = 0; s < r.sparkles.Length; s++) {
                         float ang = now * (1.2f + s * 0.4f) + s * 2.1f + r.id;
                         float rad = 0.30f + 0.05f * Mathf.Sin(now * 2f + s);
-                        r.sparkles[s].transform.localPosition =
-                            new Vector3(Mathf.Cos(ang) * rad, 0.15f + bob + Mathf.Sin(ang) * rad * 0.5f, -0.01f);
-                        r.sparkles[s].color = Tint(Color.white, a * (0.4f + 0.6f * Mathf.Abs(Mathf.Sin(now * 6f + s * 2f))));
+                        r.sparkles[s].SetLocalPos(new Vector3(Mathf.Cos(ang) * rad, 0.15f + bob + Mathf.Sin(ang) * rad * 0.5f, -0.01f));
+                        r.sparkles[s].SetTint(Tint(Color.white, a * (0.4f + 0.6f * Mathf.Abs(Mathf.Sin(now * 6f + s * 2f)))));
                     }
                 }
 
                 for (int i = bursts.Count - 1; i >= 0; i--) {
                     var b = bursts[i];
                     float t = (now - b.start) / 0.9f;
-                    if (b.go == null || t >= 1f) {
-                        if (b.go != null) UnityEngine.Object.Destroy(b.go);
+                    if (b.go.Gone() || t >= 1f) {
+                        if (b.go.Exists()) UnityEngine.Object.Destroy(b.go);
                         bursts.RemoveAt(i);
                         continue;
                     }
                     for (int p = 0; p < b.parts.Length; p++) {
                         var sr = b.parts[p];
-                        if (sr == null) continue;
+                        if (sr.Gone()) continue;
                         float u = ((b.seed + p * 37) % 100) / 100f;
                         float ang = u * Mathf.PI * 2f;
                         float ease = 1f - (1f - t) * (1f - t);
@@ -226,9 +225,9 @@ namespace UnknownsCollection {
                             alpha = (1f - t) * 0.9f;
                         }
                         float drift = b.inward ? (1f - ease) * 0.3f : ease * 0.3f;
-                        sr.transform.localPosition = new Vector3(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad + drift, 0f);
-                        sr.transform.localScale = Vector3.one * (0.10f + 0.08f * u) * (1f - t * 0.5f);
-                        sr.color = Tint(p % 2 == 0 ? CrystalGold : Color.white, alpha);
+                        sr.SetLocalPos(new Vector3(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad + drift, 0f));
+                        sr.SetLocalScale(Vector3.one * (0.10f + 0.08f * u) * (1f - t * 0.5f));
+                        sr.SetTint(Tint(p % 2 == 0 ? CrystalGold : Color.white, alpha));
                     }
                 }
             } catch (Exception e) {
@@ -239,17 +238,17 @@ namespace UnknownsCollection {
         // Full visibility for the Collector and for dead viewers; faint base alpha for impostors when
         // the sense option is on (distance fade happens per relic); nothing for everyone else.
         private static bool ImpostorSensing() {
-            var me = PlayerControl.LocalPlayer;
-            return me != null && me.Data != null && !me.Data.IsDead && !Collector.IsLocalCollector()
-                   && me.Data.Role != null && me.Data.Role.IsImpostor && (Collector.ImpostorsSense?.getBool() ?? false);
+            var me = UCFast.Me;
+            return me.Exists() && me.Info().Exists() && !me.Info().IsDead && !Collector.IsLocalCollector()
+                   && me.Info().Role.Exists() && me.Info().Role.IsImpostor && (Collector.ImpostorsSense?.getBool() ?? false);
         }
 
         private static float ViewerAlpha() {
-            var me = PlayerControl.LocalPlayer;
-            if (me == null || me.Data == null) return 0f;
+            var me = UCFast.Me;
+            if (me.Gone() || me.Info().Gone()) return 0f;
             if (Collector.IsLocalCollector()) return 1f;
-            if (me.Data.IsDead) return 0.85f;
-            if (me.Data.Role != null && me.Data.Role.IsImpostor
+            if (me.Info().IsDead) return 0.85f;
+            if (me.Info().Role.Exists() && me.Info().Role.IsImpostor
                 && (Collector.ImpostorsSense?.getBool() ?? false)) return 0.30f;
             return 0f;
         }
@@ -261,7 +260,7 @@ namespace UnknownsCollection {
         // instead of outward from it. Same visibility policy as the pickup burst (everyone nearby, not
         // viewer-gated) - a deliberate, documented design choice (see CollectorRelics header / SPEC),
         // not an oversight.
-        public static void SpawnRelicArrival(Vector2 at) => SpawnBurst(at, inward: true);
+        public static void SpawnRelicArrival(UnityEngine.Vector2 at) => SpawnBurst(at, inward: true);
 
         private static void SpawnBurst(Vector2 at, bool inward) {
             try {
@@ -293,7 +292,7 @@ namespace UnknownsCollection {
         private static Color Tint(Color c, float a) => new Color(c.r, c.g, c.b, Mathf.Clamp01(a));
 
         private static void Ensure() {
-            if (dotSprite == null) dotSprite = BuildDot();
+            if (dotSprite.Gone()) dotSprite = BuildDot();
             if (crystalSprite == null) crystalSprite = BuildCrystal();
         }
 
@@ -308,7 +307,7 @@ namespace UnknownsCollection {
                     alpha *= alpha;
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                 }
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
             var s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
             s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
@@ -333,7 +332,7 @@ namespace UnknownsCollection {
                         Mathf.Clamp01(0.35f * bright), 1f);
                     tex.SetPixel(x, y, col);
                 }
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
             var s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 34f);
             s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;

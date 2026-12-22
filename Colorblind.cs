@@ -53,7 +53,7 @@ namespace UnknownsCollection {
     public static class Colorblind {
         // ---- Theme ----
         // A cool slate: the one grey that is not the Follower's neutral grey.
-        public static readonly Color Color = new Color(0.55f, 0.58f, 0.64f);
+        public static readonly UnityEngine.Color Color = new Color(0.55f, 0.58f, 0.64f);
 
         // ---- Options (IDs 1685-1691) ----
         public static CustomOption SpawnRate;
@@ -92,8 +92,8 @@ namespace UnknownsCollection {
         // the console, neutrals may use it but their tasks count for nothing).
         private static bool IsNonCrew(PlayerControl p) {
             try {
-                if (p?.Data?.Role == null) return false;
-                if (p.Data.Role.IsImpostor) return true;
+                if ((p?.Info()?.Role).Gone()) return false;
+                if (p.Info().Role.IsImpostor) return true;
                 var ri = RoleInfo.getRoleInfoForPlayer(p, false).FirstOrDefault();
                 return ri != null && ri.isNeutral;
             } catch { return false; }
@@ -134,27 +134,26 @@ namespace UnknownsCollection {
         }
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+        private static bool AmHost() => UCFast.AmHost;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalCarrier() =>
-            active && carrier != null && PlayerControl.LocalPlayer != null
-            && carrier.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(carrier);
 
         // The grey applies to the carrier's view while the game runs (dead or alive: a colourblind
         // ghost stays colourblind), never in the lobby or the end screen.
         private static bool GreyWanted() {
             try {
-                if (!IsLocalCarrier() || cured || ShipStatus.Instance == null) return false;
-                if (AmongUsClient.Instance == null
-                    || AmongUsClient.Instance.GameState != InnerNet.InnerNetClient.GameStates.Started) return false;
+                if (!IsLocalCarrier() || cured || UCFast.Ship.Gone()) return false;
+                if (UCFast.Client.Gone()
+                    || UCFast.Client.GameState != InnerNet.InnerNetClient.GameStates.Started) return false;
                 // Only TASK minigames: cameras, vitals and the door log are minigames too, and in colour
                 // they would let the carrier say "red vented" (audit 04.10.).
-                if ((TasksInColour?.getBool() ?? true) && Minigame.Instance != null
-                    && (Minigame.Instance.MyNormTask != null || Minigame.Instance.MyTask != null)) {
+                if ((TasksInColour?.getBool() ?? true) && Minigame.Instance.Exists()
+                    && (Minigame.Instance.MyNormTask.Exists() || Minigame.Instance.MyTask.Exists())) {
                     // The cure scan itself stays grey: colour has to come back on "RESTORED", not the
                     // moment the scanner opens.
-                    bool cureScan = Minigame.Instance.TryCast<MedScanMinigame>() != null && CureFor(PlayerControl.LocalPlayer);
+                    bool cureScan = Minigame.Instance.TryCast<MedScanMinigame>().Exists() && CureFor(UCFast.Me);
                     if (!cureScan) return false;
                 }
                 return true;
@@ -377,7 +376,7 @@ namespace UnknownsCollection {
                     if (images == null) return;
                     bool cureScan = on && active && !cured && carrier != null
                                     && carrier.PlayerId == __instance.PlayerId && CureFor(carrier);
-                    Color c = cureScan ? CureBeam : Color.white;
+                    Color c = cureScan ? CureBeam : Rgba.white;
                     for (int i = 0; i < images.Count; i++)
                         if (images[i] != null) images[i].color = c;
                 } catch (Exception e) {
@@ -458,7 +457,7 @@ namespace UnknownsCollection {
         // Unity destroys a script-made Material on a scene change (the InvertVision lesson in UTS):
         // HideAndDontSave + DontDestroyOnLoad keep it, and a fake-null one is simply rebuilt.
         private static void EnsureMaterial() {
-            if (desatMaterial != null || shaderMissing) return;
+            if (desatMaterial.Exists() || shaderMissing) return;
             try {
                 var shader = Shader.Find("Unlit/DesatShader");
                 if (shader == null) {
@@ -478,7 +477,7 @@ namespace UnknownsCollection {
                 desatMaterial.hideFlags = HideFlags.HideAndDontSave;
                 UnityEngine.Object.DontDestroyOnLoad(desatMaterial);
                 desatMaterial.SetFloat("_Desat", 1f);
-                try { desatMaterial.SetColor("_Color", Color.white); } catch { }
+                try { desatMaterial.SetColor("_Color", Rgba.white); } catch { }
                 UnknownsCollectionPlugin.Logger?.LogInfo("[Colorblind] desaturation material built.");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[Colorblind] material build failed: {e.Message}");
@@ -488,12 +487,12 @@ namespace UnknownsCollection {
         private static Mesh BuildQuad(float halfW, float halfH) {
             var mesh = new Mesh();
             mesh.hideFlags = HideFlags.HideAndDontSave;
-            mesh.vertices = new Vector3[] {
+            mesh.vertices = new UnityEngine.Vector3[] {
                 new Vector3(-halfW, -halfH, 0f), new Vector3(halfW, -halfH, 0f),
                 new Vector3(-halfW,  halfH, 0f), new Vector3(halfW,  halfH, 0f)
             };
-            mesh.uv = new Vector2[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
-            mesh.colors = new Color[] { Color.white, Color.white, Color.white, Color.white };
+            mesh.uv = new UnityEngine.Vector2[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
+            mesh.colors = new UnityEngine.Color[] { Rgba.white, Rgba.white, Rgba.white, Rgba.white };
             mesh.triangles = new int[] { 0, 2, 1, 2, 3, 1 };
             mesh.RecalculateBounds();
             return mesh;
@@ -526,7 +525,7 @@ namespace UnknownsCollection {
                 quadCam.farClipPlane = 20f;
                 quadCam.cullingMask = 1 << layer;
                 quadCam.clearFlags = CameraClearFlags.SolidColor;
-                quadCam.backgroundColor = Color.black;
+                quadCam.backgroundColor = Rgba.black;
                 quadCam.depth = cam.depth + 1f;
                 quadCam.allowHDR = false;
                 quadCam.allowMSAA = false;
@@ -570,8 +569,8 @@ namespace UnknownsCollection {
                 if (all == null) return list;
                 for (int i = 0; i < all.Count; i++) {
                     var c = all[i];
-                    if (c == null || !c.enabled || c == quadCam) continue;
-                    if (c.targetTexture != null && c.targetTexture != frameRt) continue;
+                    if (c.Gone() || !c.enabled || UCFast.Same(c, quadCam)) continue;
+                    if (c.targetTexture.Exists() && !UCFast.Same(c.targetTexture, frameRt)) continue;
                     list.Add(c);
                 }
             } catch (Exception e) {
@@ -585,7 +584,7 @@ namespace UnknownsCollection {
                 try { if (c != null && c.targetTexture == frameRt) c.targetTexture = null; } catch { }
             }
             redirected.Clear();
-            try { if (fxRoot != null) UnityEngine.Object.Destroy(fxRoot); } catch { }
+            try { if (fxRoot.Exists()) UnityEngine.Object.Destroy(fxRoot); } catch { }
             try { if (desatMaterial != null) desatMaterial.mainTexture = null; } catch { }
             try { if (frameRt != null) { frameRt.Release(); UnityEngine.Object.Destroy(frameRt); } } catch { }
             fxRoot = null;
@@ -595,7 +594,7 @@ namespace UnknownsCollection {
             mainCam = null;
         }
 
-        private static bool FxAttached => fxRoot != null && frameRt != null && mainCam != null;
+        private static bool FxAttached => fxRoot.Exists() && frameRt.Exists() && mainCam.Exists();
 
         // A screen camera appeared (the HUD camera is created after the world camera) or one of ours
         // lost the redirect (something reset its target): rebuild the whole redirect.
@@ -604,7 +603,7 @@ namespace UnknownsCollection {
                 var now = ScreenCameras();
                 if (now.Count != redirected.Count) return true;
                 foreach (var c in now)
-                    if (c.targetTexture != frameRt) return true;
+                    if (!UCFast.Same(c.targetTexture, frameRt)) return true;
                 return false;
             } catch { return false; }
         }
@@ -619,11 +618,11 @@ namespace UnknownsCollection {
                     return;
                 }
                 var cam = Camera.main;
-                if (cam == null) { if (FxAttached) DetachFx(); return; }
+                if (cam.Gone()) { if (FxAttached) DetachFx(); return; }
                 // Same camera, same screen size, redirect still in place: nothing to do. A destroyed
                 // camera compares equal to null through the Unity operator; a new camera object after
                 // a scene change is simply a different reference. A resolution change needs a new RT.
-                if (FxAttached && mainCam == cam && cam.targetTexture == frameRt
+                if (FxAttached && UCFast.Same(mainCam, cam) && UCFast.Same(cam.targetTexture, frameRt)
                     && frameRt.width == Screen.width && frameRt.height == Screen.height
                     && !CameraSetChanged()) return;
                 DetachFx();
@@ -639,7 +638,7 @@ namespace UnknownsCollection {
             public static void Postfix(PlayerControl p, [HarmonyArgument(1)] bool showModifier,
                                         ref List<RoleInfo> __result) {
                 try {
-                    if (!active || carrier == null || p == null || p != carrier || __result == null) return;
+                    if (!active || carrier.Gone() || p.Gone() || !UCFast.Same(p, carrier) || __result == null) return;
                     if (!showModifier) return;
                     if (!__result.Contains(Info())) __result.Add(Info());
                 } catch (Exception e) {

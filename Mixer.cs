@@ -48,7 +48,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Mixer {
         // a blender's turquoise
-        public static readonly Color Color = new Color(0.20f, 0.82f, 0.78f);
+        public static readonly UnityEngine.Color Color = new Color(0.20f, 0.82f, 0.78f);
 
         // ---- Options (IDs 1769-1773) ----
         public static CustomOption SpawnRate;
@@ -108,13 +108,13 @@ namespace UnknownsCollection {
         public static void TryPatch(Harmony harmony) => UCRpc.Register(RpcId, HandleModuleRpc);
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool InMeeting() => UCFast.InMeeting;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalMixer() =>
-            active && mixer != null && PlayerControl.LocalPlayer != null && mixer.PlayerId == PlayerControl.LocalPlayer.PlayerId;
-        private static bool Alive(PlayerControl p) => p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+            active && UCFast.IsMe(mixer);
+        private static bool Alive(PlayerControl p) => UCFast.IsAlive(p);
 
         // ====================================================================
         // The role table
@@ -553,7 +553,7 @@ namespace UnknownsCollection {
                     float k = templateWidth * 0.85f / sprite.bounds.size.x;
                     go.transform.localScale = new Vector3(go.transform.localScale.x * k, go.transform.localScale.y * k, 1f);
                 }
-                r.color = Color.white;
+                r.SetTint(Rgba.white);
                 byte target = pva.TargetPlayerId;
                 var button = go.GetComponent<PassiveButton>();
                 button.OnClick.RemoveAllListeners();
@@ -570,7 +570,7 @@ namespace UnknownsCollection {
                 if (!Alive(lp)) return;
                 if (revengeMark != target) {
                     revengeMark = target;
-                    foreach (var kv in revengeButtons) if (kv.Value != null) kv.Value.color = kv.Key == target ? Marked : Color.white;
+                    foreach (var kv in revengeButtons) if (kv.Value.Exists()) kv.Value.SetTint(kv.Key == target ? Marked : Rgba.white);
                     return;
                 }
                 // TOR's own guess rule (MeetingPatch guesserOnClick): with "Guesses Ignore The Medic
@@ -578,7 +578,7 @@ namespace UnknownsCollection {
                 // and the shot is NOT used up (User 2026-10-04, shield matrix).
                 if (MedicBlocksShot(target)) {
                     revengeMark = byte.MaxValue;
-                    foreach (var kv in revengeButtons) if (kv.Value != null) kv.Value.color = Color.white;
+                    foreach (var kv in revengeButtons) if (kv.Value.Exists()) kv.Value.SetTint(Rgba.white);
                     AnnounceShieldedAttempt();
                     return;
                 }
@@ -634,16 +634,16 @@ namespace UnknownsCollection {
         static class RevengeTickPatch {
             public static void Postfix(MeetingHud __instance) {
                 try {
-                    if (revengeBuildPending && revengeArmed && __instance != null
+                    if (revengeBuildPending && revengeArmed && __instance.Exists()
                         && __instance.playerStates != null && __instance.playerStates.Length > 0) {
                         revengeBuildPending = false;
                         BuildRevengeButtons();
                     }
                     if (revengeButtons.Count == 0) return;
-                    if (!Alive(PlayerControl.LocalPlayer)) { revengeArmed = false; HideRevengeButtons(); return; }
+                    if (!Alive(UCFast.Me)) { revengeArmed = false; HideRevengeButtons(); return; }
                     // a target that died meanwhile loses its button
                     foreach (var kv in revengeButtons)
-                        if (kv.Value != null && kv.Value.gameObject.activeSelf && !Alive(Helpers.playerById(kv.Key))) kv.Value.gameObject.SetActive(false);
+                        if (kv.Value.Exists() && kv.Value.IsOn() && !Alive(UCFast.Player(kv.Key))) kv.Value.Show(false);
                 } catch { }
             }
         }
@@ -852,18 +852,19 @@ namespace UnknownsCollection {
         // ====================================================================
         [HarmonyPatch(typeof(PlayerControl), nameof(PlayerControl.FixedUpdate))]
         static class TargetPatch {
+            private static readonly List<PlayerControl> spared = new List<PlayerControl>();
             public static void Postfix(PlayerControl __instance) {
                 try {
-                    if (!active || __instance != PlayerControl.LocalPlayer || !IsLocalMixer()) return;
+                    if (!active || !UCFast.Same(__instance, UCFast.Me) || !IsLocalMixer()) return;
                     currentTarget = null;
                     if (InMeeting() || mixesLeft <= 0 || !Alive(__instance)) return;
                     // A mix is not a kill: peaceful for spawn protection and the early-death shield. The
                     // newcomer stays off limits, he learns his first role in peace (User 2026-10-04).
-                    var spared = PlayerControl.AllPlayerControls.ToArray()
-                        .Where(p => p != null && UCShieldBridge.IsNewcomer(p.PlayerId)).ToList();
+                    spared.Clear();
+                    foreach (var p in UCFast.Players) if (p.Exists() && UCShieldBridge.IsNewcomer(p.PlayerId)) spared.Add(p);
                     using (UCShieldBridge.Peaceful())
                         currentTarget = PlayerControlFixedUpdatePatch.setTarget(untargetablePlayers: spared);
-                    if (currentTarget != null) PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, Color);
+                    if (currentTarget.Exists()) PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, Color);
                 } catch { }
             }
         }
@@ -881,8 +882,8 @@ namespace UnknownsCollection {
                             Helpers.showFlash(Color, 0.8f, UCLocalization.Tr("uc.ui.mixer.queued", currentTarget.Data.PlayerName));
                             mixButton.Timer = mixButton.MaxTimer;
                         },
-                        () => IsLocalMixer() && Alive(PlayerControl.LocalPlayer) && mixesLeft > 0,
-                        () => PlayerControl.LocalPlayer.CanMove && currentTarget != null,
+                        () => IsLocalMixer() && Alive(UCFast.Me) && mixesLeft > 0,
+                        () => UCFast.Me.CanMove && currentTarget.Exists(),
                         () => { mixButton.Timer = mixButton.MaxTimer; },
                         sprite,
                         CustomButton.ButtonPositions.lowerRowRight,
@@ -900,7 +901,7 @@ namespace UnknownsCollection {
         static class UsesLabelPatch {
             public static void Postfix() {
                 try {
-                    if (mixButton?.actionButton == null || !IsLocalMixer()) return;
+                    if ((mixButton?.actionButton).Gone() || !IsLocalMixer()) return;
                     mixButton.actionButton.SetUsesRemaining(mixesLeft);
                 } catch { }
             }
@@ -911,7 +912,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || mixer == null || p == null || p != mixer || __result == null) return;
+                    if (!active || mixer.Gone() || p.Gone() || !UCFast.Same(p, mixer) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++)
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) { __result[i] = MixerInfo(); replaced = true; }

@@ -304,12 +304,12 @@ namespace UnknownsCollection {
             public void SetRot(float deg) => go.transform.localRotation = Quaternion.Euler(0, 0, deg);
             public void SetScale(float s) => go.transform.localScale = new Vector3(s, s, 1f);
             public void SetAlpha(float a) {
-                var c = body.color; body.color = new Color(c.r, c.g, c.b, a);
-                if (visor != null) { var v = visor.color; visor.color = new Color(v.r, v.g, v.b, a); }
+                var c = body.Tint(); body.SetTint(new Color(c.r, c.g, c.b, a));
+                if (visor.Exists()) { var v = visor.Tint(); visor.SetTint(new Color(v.r, v.g, v.b, a)); }
             }
             public void SetTint(Color c, float a) {
-                body.color = new Color(c.r, c.g, c.b, a);
-                if (visor != null) { var v = visor.color; visor.color = new Color(v.r, v.g, v.b, a); }
+                body.SetTint(new Color(c.r, c.g, c.b, a));
+                if (visor.Exists()) { var v = visor.Tint(); visor.SetTint(new Color(v.r, v.g, v.b, a)); }
             }
         }
 
@@ -336,13 +336,14 @@ namespace UnknownsCollection {
         // ==================== tick ====================
 
         private static void Tick() {
+            if (pending.Count == 0 && root is null) return;
             // Expire stale queue entries.
             for (int i = pending.Count - 1; i >= 0; i--)
                 if (Time.time > pending[i].expires) pending.RemoveAt(i);
 
-            bool uiBlocked = MeetingHud.Instance != null || ExileController.Instance != null;
+            bool uiBlocked = UCFast.InMeeting;
 
-            if (root != null) {
+            if (root.Exists()) {
                 // A meeting interrupts the show - except for sequences that (like the vanilla
                 // Guesser overlay) are MEANT to play on top of the meeting UI.
                 if (uiBlocked && !activePlaysInMeeting) { EndActiveSequence(); return; }
@@ -357,8 +358,8 @@ namespace UnknownsCollection {
             }
 
             if (pending.Count == 0) return;
-            var hud = HudManager.Instance;
-            if (hud == null) return;
+            var hud = UCFast.Hud;
+            if (hud.Gone()) return;
 
             var next = pending[0];
             if (uiBlocked && !next.playInMeeting) return;
@@ -374,7 +375,7 @@ namespace UnknownsCollection {
         // exit path (sequence end, meeting abort, update/build failure) so a queued-but-not-yet-
         // playing Pending and any armed victims survive - only the on-screen sequence is torn down.
         private static void EndActiveSequence() {
-            if (root != null) UnityEngine.Object.Destroy(root);
+            if (root.Exists()) UnityEngine.Object.Destroy(root);
             root = null;
             activeKind = Kind.None;
             activePlaysInMeeting = false;
@@ -569,8 +570,8 @@ namespace UnknownsCollection {
         private static float Jitter(float amp) => (float)(rng.NextDouble() * 2.0 - 1.0) * amp;
 
         private static void SetAlpha(SpriteRenderer sr, float a) {
-            if (sr == null) return;
-            var c = sr.color; sr.color = new Color(c.r, c.g, c.b, a);
+            if (sr.Gone()) return;
+            var c = sr.Tint(); sr.SetTint(new Color(c.r, c.g, c.b, a));
         }
 
         private static void Sound(int phase, Action play) {
@@ -601,12 +602,12 @@ namespace UnknownsCollection {
             }
 
             // band follows the dim, flares with the impact; the whole stage shakes with it
-            if (band != null) {
+            if (band.Exists()) {
                 var c = Color.Lerp(BandDark, BandFlash, Mathf.Clamp01(shakeAmp * 7f));
-                band.color = new Color(c.r, c.g, c.b, dimA / DimMax);
+                band.SetTint(new Color(c.r, c.g, c.b, dimA / DimMax));
             }
-            if (root != null)
-                root.transform.localPosition = new Vector3(Jitter(shakeAmp), Jitter(shakeAmp), -500f);
+            if (root.Exists())
+                root.SetLocalPos(new Vector3(Jitter(shakeAmp), Jitter(shakeAmp), -500f));
         }
 
         // One impact beat: shake (and band flare) of amplitude amp, decaying over dur of the timeline.
@@ -623,14 +624,14 @@ namespace UnknownsCollection {
             bool zapping = t >= 0.3f && t < 0.72f;
             Impact(t, 0.3f, 0.12f, 0.12f);
             if (zapping) shakeAmp = Mathf.Max(shakeAmp, 0.035f);
-            if (t >= 0.28f) Sound(1, () => UCAssets.PlayTeslaDischargeAt(PlayerControl.LocalPlayer.GetTruePosition()));
+            if (t >= 0.28f) Sound(1, () => UCAssets.PlayTeslaDischargeAt(UCFast.Me.TruePos()));
 
             // Charge sparks around the killer's raised side before/while the arc burns.
             for (int i = 0; i < particles.Length; i++) {
                 var sr = particles[i];
                 float ph = Seg(t, 0.16f + i * 0.015f, 0.72f);
-                sr.transform.localPosition = new Vector3(-1.75f + Jitter(0.12f), -0.05f + i * 0.11f - 0.3f + Jitter(0.1f), 0f);
-                sr.transform.localScale = Vector3.one * (0.5f + 0.45f * Mathf.PingPong(t * 23f + i, 1f));
+                sr.SetLocalPos(new Vector3(-1.75f + Jitter(0.12f), -0.05f + i * 0.11f - 0.3f + Jitter(0.1f), 0f));
+                sr.SetLocalScale(Vector3.one * (0.5f + 0.45f * Mathf.PingPong(t * 23f + i, 1f)));
                 SetAlpha(sr, (ph > 0f && ph < 1f ? 0.85f : 0f) * exit);
             }
 
@@ -640,8 +641,8 @@ namespace UnknownsCollection {
                 SetAlpha(propA, a ? 0.95f : 0f);
                 SetAlpha(propB, a ? 0f : 0.95f);
                 float sy = 0.9f + Jitter(0.12f);
-                propA.transform.localScale = new Vector3(0.86f, sy, 1f);
-                propB.transform.localScale = new Vector3(0.86f, sy, 1f);
+                propA.SetLocalScale(new Vector3(0.86f, sy, 1f));
+                propB.SetLocalScale(new Vector3(0.86f, sy, 1f));
                 SetAlpha(flash, 0.28f + 0.22f * Mathf.PingPong(Time.time * 14f, 1f));
                 // The victim convulses while the current flows: white-hot flicker + shake.
                 bool hot = ((int)(Time.time * 22f)) % 2 == 0;
@@ -680,14 +681,14 @@ namespace UnknownsCollection {
             // Alarm: the console blinks red twice.
             if (t >= 0.42f && t < 0.62f) {
                 float blink = Mathf.PingPong(Seg(t, 0.42f, 0.62f) * 4f, 1f);
-                propA.color = Color.Lerp(Color.white, new Color(1f, 0.35f, 0.3f), blink);
-                propA.transform.localPosition = new Vector3(1.15f + Jitter(0.03f), -0.25f, 0f);
+                propA.SetTint(Color.Lerp(Color.white, new Color(1f, 0.35f, 0.3f), blink));
+                propA.SetLocalPos(new Vector3(1.15f + Jitter(0.03f), -0.25f, 0f));
             }
 
             // Zap: short arc console -> victim, sparks fly.
             bool zap = t >= 0.62f && t < 0.78f;
             Impact(t, 0.62f, 0.14f, 0.12f);
-            if (t >= 0.6f) Sound(1, () => UCAssets.PlayZap(PlayerControl.LocalPlayer.GetTruePosition()));
+            if (t >= 0.6f) Sound(1, () => UCAssets.PlayZap(UCFast.Me.TruePos()));
             SetAlpha(propB, zap ? (((int)(Time.time * 20f)) % 2 == 0 ? 0.95f : 0.4f) : 0f);
             if (zap) {
                 SetAlpha(flash, 0.45f * (1f - Seg(t, 0.62f, 0.78f)));
@@ -700,8 +701,8 @@ namespace UnknownsCollection {
                 if (ph <= 0f || ph >= 1f) { SetAlpha(sr, 0f); continue; }
                 double ang = i * (Math.PI * 2.0 / particles.Length) + 0.5;
                 float r = 0.25f + EaseOut(ph) * 1.5f;
-                sr.transform.localPosition = new Vector3(0.35f + (float)Math.Cos(ang) * r, -0.15f + (float)Math.Sin(ang) * r - 0.6f * ph * ph, 0f);
-                sr.transform.localScale = Vector3.one * (0.8f - 0.5f * ph);
+                sr.SetLocalPos(new Vector3(0.35f + (float)Math.Cos(ang) * r, -0.15f + (float)Math.Sin(ang) * r - 0.6f * ph * ph, 0f));
+                sr.SetLocalScale(Vector3.one * (0.8f - 0.5f * ph));
                 SetAlpha(sr, (1f - ph) * exit);
             }
 
@@ -721,13 +722,13 @@ namespace UnknownsCollection {
             // The vial tips in from above and pours.
             float pour = Seg(t, 0.1f, 0.34f);
             if (t < 0.42f) {
-                propA.transform.localPosition = new Vector3(Mathf.Lerp(1.6f, 0.55f, Smooth(pour)), Mathf.Lerp(2.6f, 1.35f, Smooth(pour)), 0f);
+                propA.SetLocalPos(new Vector3(Mathf.Lerp(1.6f, 0.55f, Smooth(pour)), Mathf.Lerp(2.6f, 1.35f, Smooth(pour)), 0f));
                 propA.transform.localRotation = Quaternion.Euler(0, 0, Mathf.Lerp(0f, 118f, Smooth(pour)));
                 SetAlpha(propA, ein * exit);
             } else {
                 // Vial exits stage right once emptied.
                 float outp = Seg(t, 0.42f, 0.58f);
-                propA.transform.localPosition = new Vector3(0.55f + 2.6f * EaseIn(outp), 1.35f + 1.4f * outp, 0f);
+                propA.SetLocalPos(new Vector3(0.55f + 2.6f * EaseIn(outp), 1.35f + 1.4f * outp, 0f));
                 SetAlpha(propA, (1f - outp) * exit);
             }
             if (t >= 0.3f) Sound(1, () => UCAssets.PlayPoisonGurgle());
@@ -745,8 +746,8 @@ namespace UnknownsCollection {
                 var sr = particles[i];
                 if (ph <= 0f || ph >= 1f) { SetAlpha(sr, 0f); continue; }
                 float x = -0.55f + (i % 3) * 0.5f + Jitter(0.02f);
-                sr.transform.localPosition = new Vector3(x, -0.7f + ph * 2.1f, 0f);
-                sr.transform.localScale = Vector3.one * (0.35f + 0.5f * ph);
+                sr.SetLocalPos(new Vector3(x, -0.7f + ph * 2.1f, 0f));
+                sr.SetLocalScale(Vector3.one * (0.35f + 0.5f * ph));
                 SetAlpha(sr, Mathf.Sin(ph * Mathf.PI) * 0.85f * exit);
             }
 
@@ -761,7 +762,7 @@ namespace UnknownsCollection {
 
         private static void UpdateShade(float t, float exit) {
             // Extra darkness for the Shade.
-            SetAlpha(dim, Mathf.Min(0.92f, dim.color.a + 0.1f * Smooth(Seg(t, 0f, 0.12f))));
+            SetAlpha(dim, Mathf.Min(0.92f, dim.Tint().a + 0.1f * Smooth(Seg(t, 0f, 0.12f))));
 
             float ein = EaseOut(Seg(t, 0f, 0.18f));
             victimFig.SetAlpha(ein * exit);
@@ -769,15 +770,15 @@ namespace UnknownsCollection {
             // The killer is only a black silhouette looming large behind - glowing dark visor.
             float loom = Smooth(Seg(t, 0.05f, 0.35f));
             killerFig.SetScale(1.25f + 0.15f * loom);
-            killerFig.body.color = new Color(0.05f, 0.04f, 0.09f, 0.92f * loom * exit);
-            killerFig.visor.color = new Color(0.55f, 0.35f, 0.95f, 0.9f * loom * exit);
+            killerFig.body.SetTint(new Color(0.05f, 0.04f, 0.09f, 0.92f * loom * exit));
+            killerFig.visor.SetTint(new Color(0.55f, 0.35f, 0.95f, 0.9f * loom * exit));
             if (t >= 0.2f) Sound(1, () => UCAssets.PlayShadeVanish());
 
             // The maw rises from below the frame.
             Impact(t, 0.5f, 0.12f, 0.06f);
             float rise = Smooth(Seg(t, 0.2f, 0.5f));
-            propA.transform.localPosition = new Vector3(0.6f, Mathf.Lerp(-3.6f, -1.35f, rise), 0f);
-            propA.transform.localScale = new Vector3(2.2f + 0.06f * Mathf.Sin(t * 19f), 2.2f, 1f);
+            propA.SetLocalPos(new Vector3(0.6f, Mathf.Lerp(-3.6f, -1.35f, rise), 0f));
+            propA.SetLocalScale(new Vector3(2.2f + 0.06f * Mathf.Sin(t * 19f), 2.2f, 1f));
             SetAlpha(propA, exit);
 
             // The victim sinks behind the maw and dissolves - the vanishing body.
@@ -792,15 +793,15 @@ namespace UnknownsCollection {
                 var sr = particles[i];
                 if (ph <= 0f || ph >= 1f) { SetAlpha(sr, 0f); continue; }
                 float x = 0.6f + Mathf.Sin(ph * 6f + i * 2.1f) * (0.4f + 0.12f * i);
-                sr.transform.localPosition = new Vector3(x, -1.3f + ph * 2.3f, 0f);
-                sr.transform.localScale = Vector3.one * (0.5f + 0.7f * ph);
+                sr.SetLocalPos(new Vector3(x, -1.3f + ph * 2.3f, 0f));
+                sr.SetLocalScale(Vector3.one * (0.5f + 0.7f * ph));
                 SetAlpha(sr, Mathf.Sin(ph * Mathf.PI) * 0.5f * exit);
             }
 
             // The maw slips away with the loot.
             if (t >= 0.85f) {
                 float leave = Smooth(Seg(t, 0.85f, 1f));
-                propA.transform.localPosition = new Vector3(0.6f, -1.35f - 2.4f * leave, 0f);
+                propA.SetLocalPos(new Vector3(0.6f, -1.35f - 2.4f * leave, 0f));
             }
         }
 
@@ -818,18 +819,18 @@ namespace UnknownsCollection {
                 victimFig.SetPos(1.1f + Jitter(0.03f * Seg(t, 0.3f, 0.58f)), -0.4f);
                 // The bomb drops in and settles with a bounce, pulsing angrier and angrier.
                 float drop = Bounce(Seg(t, 0.08f, 0.34f));
-                propA.transform.localPosition = new Vector3(-1.1f, Mathf.Lerp(3.2f, -0.75f, drop), 0f);
+                propA.SetLocalPos(new Vector3(-1.1f, Mathf.Lerp(3.2f, -0.75f, drop), 0f));
                 float panic = Seg(t, 0.34f, 0.58f);
                 float pulse = 1f + 0.08f * Mathf.Sin(panic * 26f) * panic;
-                propA.transform.localScale = new Vector3(pulse, pulse, 1f);
-                propA.color = Color.Lerp(Color.white, new Color(1f, 0.55f, 0.5f), Mathf.PingPong(panic * 6f, 1f) * panic);
+                propA.SetLocalScale(new Vector3(pulse, pulse, 1f));
+                propA.SetTint(Color.Lerp(Color.white, new Color(1f, 0.55f, 0.5f), Mathf.PingPong(panic * 6f, 1f) * panic));
                 SetAlpha(propA, ein);
             } else {
-                Sound(1, () => UCAssets.PlayExplosion(PlayerControl.LocalPlayer.GetTruePosition()));
+                Sound(1, () => UCAssets.PlayExplosion(UCFast.Me.TruePos()));
                 SetAlpha(propA, 0f);
                 // Fireball: fast up-scale + spin, white flash decaying behind it.
                 float boom = Seg(t, 0.58f, 0.9f);
-                propB.transform.localScale = Vector3.one * Mathf.Lerp(0.3f, 3.4f, EaseOut(boom));
+                propB.SetLocalScale(Vector3.one * Mathf.Lerp(0.3f, 3.4f, EaseOut(boom)));
                 propB.transform.localRotation = Quaternion.Euler(0, 0, 40f * boom);
                 SetAlpha(propB, (boom < 0.75f ? 1f : (1f - Seg(boom, 0.75f, 1f))) * exit);
                 SetAlpha(flash, Mathf.Max(0f, 0.85f - 2.4f * (t - 0.58f)));
@@ -846,8 +847,8 @@ namespace UnknownsCollection {
                     if (ph <= 0f) { SetAlpha(sr, 0f); continue; }
                     double ang = i * (Math.PI * 2.0 / particles.Length);
                     float r = 0.3f + EaseOut(ph) * 1.9f;
-                    sr.transform.localPosition = new Vector3(-0.6f + (float)Math.Cos(ang) * r, -0.2f + (float)Math.Sin(ang) * r * 0.75f + 0.35f * ph, 0f);
-                    sr.transform.localScale = Vector3.one * (0.9f + 1.6f * ph);
+                    sr.SetLocalPos(new Vector3(-0.6f + (float)Math.Cos(ang) * r, -0.2f + (float)Math.Sin(ang) * r * 0.75f + 0.35f * ph, 0f));
+                    sr.SetLocalScale(Vector3.one * (0.9f + 1.6f * ph));
                     SetAlpha(sr, (1f - ph) * 0.75f * exit);
                 }
             }
@@ -859,7 +860,7 @@ namespace UnknownsCollection {
         // happens inside the wolf darkness), the maw lunges in from off-screen, and the victim is
         // left under the public blood ring that is the wolf's forensic price.
         private static void UpdateWerewolfMaul(float t, float exit) {
-            SetAlpha(dim, Mathf.Min(0.94f, dim.color.a + 0.12f * Smooth(Seg(t, 0f, 0.12f))));
+            SetAlpha(dim, Mathf.Min(0.94f, dim.Tint().a + 0.12f * Smooth(Seg(t, 0f, 0.12f))));
 
             float ein = EaseOut(Seg(t, 0f, 0.18f));
             bool bitten = t >= 0.52f;
@@ -874,18 +875,18 @@ namespace UnknownsCollection {
             float lunge = Smooth(Seg(t, 0.14f, 0.52f));
             float recede = Smooth(Seg(t, 0.66f, 1f));
             float headX = Mathf.Lerp(-4.6f, 1.05f, lunge) - 3.2f * recede;
-            propA.transform.localPosition = new Vector3(headX, 0.1f + 0.06f * Mathf.Sin(t * 17f), 0f);
+            propA.SetLocalPos(new Vector3(headX, 0.1f + 0.06f * Mathf.Sin(t * 17f), 0f));
             float headS = Mathf.Lerp(0.85f, 1.45f, lunge);
-            propA.transform.localScale = new Vector3(headS, headS * (bitten ? 0.86f : 1f), 1f);
+            propA.SetLocalScale(new Vector3(headS, headS * (bitten ? 0.86f : 1f), 1f));
             SetAlpha(propA, Mathf.Min(1f, ein * 1.4f) * exit);
 
-            if (t >= 0.5f) Sound(1, () => UCAssets.PlayWerewolfKillAt(PlayerControl.LocalPlayer.GetTruePosition()));
+            if (t >= 0.5f) Sound(1, () => UCAssets.PlayWerewolfKillAt(UCFast.Me.TruePos()));
 
             // The strike: claw slash over the victim plus one hard flash.
             float slash = Seg(t, 0.5f, 0.64f);
-            propB.transform.localPosition = new Vector3(1.9f, -0.1f, 0f);
+            propB.SetLocalPos(new Vector3(1.9f, -0.1f, 0f));
             propB.transform.localRotation = Quaternion.Euler(0, 0, Mathf.Lerp(-38f, 22f, EaseOut(slash)));
-            propB.transform.localScale = Vector3.one * Mathf.Lerp(0.75f, 1.5f, EaseOut(slash));
+            propB.SetLocalScale(Vector3.one * Mathf.Lerp(0.75f, 1.5f, EaseOut(slash)));
             SetAlpha(propB, slash > 0f && slash < 1f ? 0.95f * (1f - slash) : 0f);
             SetAlpha(flash, bitten ? Mathf.Max(0f, 0.62f - 3.2f * (t - 0.52f)) : 0f);
 
@@ -903,14 +904,14 @@ namespace UnknownsCollection {
                 if (ph <= 0f || ph >= 1f) { SetAlpha(sr, 0f); continue; }
                 double ang = i * (Math.PI * 2.0 / particles.Length) + 0.9;
                 float r = 0.2f + EaseOut(ph) * 1.7f;
-                sr.transform.localPosition = new Vector3(2.2f + (float)Math.Cos(ang) * r,
-                    -0.15f + (float)Math.Sin(ang) * r * 0.7f - 1.3f * ph * ph, 0f);
-                sr.transform.localScale = Vector3.one * (0.55f - 0.3f * ph);
+                sr.SetLocalPos(new Vector3(2.2f + (float)Math.Cos(ang) * r,
+                    -0.15f + (float)Math.Sin(ang) * r * 0.7f - 1.3f * ph * ph, 0f));
+                sr.SetLocalScale(Vector3.one * (0.55f - 0.3f * ph));
                 SetAlpha(sr, (1f - ph) * 0.9f * exit);
             }
             float bloom = Smooth(Seg(t, 0.62f, 0.9f));
-            propC.transform.localPosition = new Vector3(2.55f, -1.15f, 0f);
-            propC.transform.localScale = Vector3.one * (1.0f + 0.8f * bloom);
+            propC.SetLocalPos(new Vector3(2.55f, -1.15f, 0f));
+            propC.SetLocalScale(Vector3.one * (1.0f + 0.8f * bloom));
             SetAlpha(propC, 0.9f * bloom * exit);
         }
 
@@ -931,15 +932,15 @@ namespace UnknownsCollection {
             // The bolt sits on the crossbow, then crosses the whole stage in ~0.2 s.
             float fly = EaseOut(Seg(t, 0.42f, 0.62f));
             float bx = fired ? Mathf.Lerp(kx + 0.9f, 2.25f, fly) : kx + 0.9f;
-            propA.transform.localPosition = new Vector3(bx, 0.05f, 0f);
-            propA.transform.localScale = new Vector3(0.75f + 0.45f * fly, 0.75f - 0.12f * fly, 1f);
+            propA.SetLocalPos(new Vector3(bx, 0.05f, 0f));
+            propA.SetLocalScale(new Vector3(0.75f + 0.45f * fly, 0.75f - 0.12f * fly, 1f));
             SetAlpha(propA, (fired ? 1f - Seg(t, 0.58f, 0.66f) : 0.85f * ein) * exit);
             if (fired && t < 0.5f) killerFig.SetPos(kx - 0.14f * Mathf.Sin(Seg(t, 0.42f, 0.5f) * Mathf.PI), -0.35f);
 
             // Impact: silver flare + sparks off the wound.
             float hit = Seg(t, 0.6f, 0.78f);
-            propB.transform.localPosition = new Vector3(2.3f, 0.02f, 0f);
-            propB.transform.localScale = Vector3.one * Mathf.Lerp(0.3f, 1.8f, EaseOut(hit));
+            propB.SetLocalPos(new Vector3(2.3f, 0.02f, 0f));
+            propB.SetLocalScale(Vector3.one * Mathf.Lerp(0.3f, 1.8f, EaseOut(hit)));
             SetAlpha(propB, hit > 0f && hit < 1f ? (1f - hit) * exit : 0f);
             SetAlpha(flash, t >= 0.6f ? Mathf.Max(0f, 0.55f - 3f * (t - 0.6f)) : 0f);
 
@@ -949,9 +950,9 @@ namespace UnknownsCollection {
                 if (ph <= 0f || ph >= 1f) { SetAlpha(sr, 0f); continue; }
                 double ang = i * (Math.PI * 2.0 / particles.Length) + 0.3;
                 float r = 0.2f + EaseOut(ph) * 1.35f;
-                sr.transform.localPosition = new Vector3(2.3f + (float)Math.Cos(ang) * r,
-                    0.02f + (float)Math.Sin(ang) * r - 0.8f * ph * ph, 0f);
-                sr.transform.localScale = Vector3.one * (0.8f - 0.5f * ph);
+                sr.SetLocalPos(new Vector3(2.3f + (float)Math.Cos(ang) * r,
+                    0.02f + (float)Math.Sin(ang) * r - 0.8f * ph * ph, 0f));
+                sr.SetLocalScale(Vector3.one * (0.8f - 0.5f * ph));
                 SetAlpha(sr, (1f - ph) * exit);
             }
 
@@ -978,18 +979,18 @@ namespace UnknownsCollection {
             float snap = Seg(t, 0.48f, 0.58f);
             Impact(t, 0.48f, 0.12f, 0.1f);
             float leave = Smooth(Seg(t, 0.72f, 1f));
-            propA.transform.localPosition = new Vector3(Mathf.Lerp(-5.2f, -0.55f, sweep) - 4.4f * leave,
-                                                        0.15f - 0.25f * EaseOut(snap), 0f);
-            propA.transform.localScale = new Vector3(Mathf.Lerp(1.15f, 1.6f, sweep),
-                                                     Mathf.Lerp(1.6f, 0.95f, EaseOut(snap)), 1f);
+            propA.SetLocalPos(new Vector3(Mathf.Lerp(-5.2f, -0.55f, sweep) - 4.4f * leave,
+                                                        0.15f - 0.25f * EaseOut(snap), 0f));
+            propA.SetLocalScale(new Vector3(Mathf.Lerp(1.15f, 1.6f, sweep),
+                                                     Mathf.Lerp(1.6f, 0.95f, EaseOut(snap)), 1f));
             SetAlpha(propA, Mathf.Min(1f, ein * 1.5f) * exit);
 
-            if (t >= 0.48f) Sound(1, () => UCAssets.PlayPelicanSwallowAt(PlayerControl.LocalPlayer.GetTruePosition()));
+            if (t >= 0.48f) Sound(1, () => UCAssets.PlayPelicanSwallowAt(UCFast.Me.TruePos()));
 
             // The gulp: a soft teal shockwave, and the victim is simply GONE - no fall, no corpse.
             float gulp = Seg(t, 0.5f, 0.78f);
-            propB.transform.localPosition = new Vector3(0.4f, -0.1f, 0f);
-            propB.transform.localScale = Vector3.one * Mathf.Lerp(0.4f, 2.3f, EaseOut(gulp));
+            propB.SetLocalPos(new Vector3(0.4f, -0.1f, 0f));
+            propB.SetLocalScale(Vector3.one * Mathf.Lerp(0.4f, 2.3f, EaseOut(gulp)));
             SetAlpha(propB, gulp > 0f && gulp < 1f ? 0.55f * (1f - gulp) * exit : 0f);
             SetAlpha(flash, t >= 0.5f ? Mathf.Max(0f, 0.3f - 1.6f * (t - 0.5f)) : 0f);
 
@@ -1005,9 +1006,9 @@ namespace UnknownsCollection {
                 float ph = Seg(t, 0.54f + i * 0.05f, 0.9f + i * 0.02f);
                 var sr = particles[i];
                 if (ph <= 0f || ph >= 1f) { SetAlpha(sr, 0f); continue; }
-                sr.transform.localPosition = new Vector3(0.05f + (i % 3) * 0.42f + Jitter(0.04f),
-                                                         -0.6f + ph * 1.9f, 0f);
-                sr.transform.localScale = Vector3.one * (0.3f + 0.45f * ph);
+                sr.SetLocalPos(new Vector3(0.05f + (i % 3) * 0.42f + Jitter(0.04f),
+                                                         -0.6f + ph * 1.9f, 0f));
+                sr.SetLocalScale(Vector3.one * (0.3f + 0.45f * ph));
                 SetAlpha(sr, Mathf.Sin(ph * Mathf.PI) * 0.7f * exit);
             }
         }

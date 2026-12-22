@@ -45,7 +45,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Judge {
         // Court mahogany: warm red-brown, clearly apart from the Impostor red and the amber/gold crew tags.
-        public static readonly Color Color = new Color(0.72f, 0.38f, 0.22f);
+        public static readonly UnityEngine.Color Color = new Color(0.72f, 0.38f, 0.22f);
 
         // ---- Options (IDs 1870-1874) ----
         public static CustomOption SpawnRate;
@@ -126,11 +126,15 @@ namespace UnknownsCollection {
         public static void TryPatch(Harmony harmony) => UCRpc.Register(RpcId, HandleModuleRpc);
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+        private static bool AmHost() => UCFast.AmHost;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
-        private static bool Alive(PlayerControl p) => p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
-        public static bool IsJudge(PlayerControl p) => p != null && judges.Any(j => j != null && j.PlayerId == p.PlayerId);
+        private static bool Alive(PlayerControl p) => UCFast.IsAlive(p);
+        public static bool IsJudge(PlayerControl p) {
+            if (judges.Count == 0 || !p.Exists()) return false;
+            foreach (var j in judges) if (j.Exists() && j.PlayerId == p.PlayerId) return true;
+            return false;
+        }
         public static bool HasUsed(byte id) => used.Contains(id);
         private static bool AlwaysEject() => (Mode?.getSelection() ?? 0) == 0;
 
@@ -374,7 +378,7 @@ namespace UnknownsCollection {
         private static void ShowTitle(MeetingHud hud) {
             try {
                 if (!overruled || hud == null || hud.TitleText == null) return;
-                hud.TitleText.text = $"<color=#{ColorUtility.ToHtmlStringRGB(Color.Lerp(Color, Color.white, 0.35f))}>{UCLocalization.Tr("uc.ui.judge.title")}</color>";
+                hud.TitleText.text = $"<color=#{ColorUtility.ToHtmlStringRGB(Rgba.Lerp(Color, Rgba.white, 0.35f))}>{UCLocalization.Tr("uc.ui.judge.title")}</color>";
             } catch { }
         }
 
@@ -436,7 +440,7 @@ namespace UnknownsCollection {
             bool locked = TasksMissing(lp) > 0;
             foreach (var kv in buttons) {
                 if (kv.Value == null) continue;
-                kv.Value.color = locked ? new Color(0.45f, 0.45f, 0.45f, 0.8f) : kv.Key == armed ? Color : Color.white;
+                kv.Value.SetTint(locked ? new Color(0.45f, 0.45f, 0.45f, 0.8f) : kv.Key == armed ? Color : Rgba.white);
             }
         }
 
@@ -481,12 +485,12 @@ namespace UnknownsCollection {
                 try {
                     if (buttons.Count == 0 || Time.time < next) return;
                     next = Time.time + 0.25f;
-                    var lp = PlayerControl.LocalPlayer;
+                    var lp = UCFast.Me;
                     if (overruled || !Alive(lp) || __instance.state == MeetingHud.VoteStates.Results
                         || __instance.state == MeetingHud.VoteStates.Proceeding) { HideButtons(); return; }
                     foreach (var kv in buttons)
-                        if (kv.Value != null && kv.Value.gameObject.activeSelf && !Alive(Helpers.playerById(kv.Key)))
-                            kv.Value.gameObject.SetActive(false);
+                        if (kv.Value.Exists() && kv.Value.IsOn() && !Alive(UCFast.Player(kv.Key)))
+                            kv.Value.Show(false);
                     Recolor(lp);
                 } catch { }
             }
@@ -545,7 +549,7 @@ namespace UnknownsCollection {
                 if (swapCountText?.GetValue(null) is TMPro.TextMeshPro count && count != null)
                     count.text = $"Swaps: {Swapper.charges}";
                 if (swapLabelText?.GetValue(null) is TMPro.TextMeshPro label && label != null)
-                    label.text = Helpers.cs(Color.Lerp(Color, Color.white, 0.35f), UCLocalization.Tr("uc.ui.judge.swap_back"));
+                    label.text = Helpers.cs(Rgba.Lerp(Color, Rgba.white, 0.35f), UCLocalization.Tr("uc.ui.judge.swap_back"));
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[Judge] swap panel update failed: {e.Message}");
             }
@@ -622,13 +626,13 @@ namespace UnknownsCollection {
                             if (sdf > -4f) c = ink;                  // outline
                             c.a = 1f;
                         } else if (sdf < 1.2f) {
-                            c = Color.Lerp(ink, c, sdf / 1.2f); c.a = Mathf.Max(c.a, 1f - sdf / 1.2f);   // soft outer edge
+                            c = Rgba.Lerp(ink, c, sdf / 1.2f); c.a = Mathf.Max(c.a, 1f - sdf / 1.2f);   // soft outer edge
                         }
                         // texture rows run bottom-up: flip so the drawing reads like the comment
                         px[(S - 1 - y) * S + x] = c;
                     }
-                tex.SetPixels(px);
-                tex.Apply();
+                tex.SetPixels(px.ToIl2Cpp());
+                tex.Apply(false, true);
                 tex.hideFlags |= HideFlags.HideAndDontSave;
                 gavel = Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 150f);
                 gavel.hideFlags |= HideFlags.HideAndDontSave;
@@ -643,7 +647,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (rawRoleInfo || !active || p == null || __result == null || !IsJudge(p)) return;
+                    if (rawRoleInfo || !active || p.Gone() || __result == null || !IsJudge(p)) return;
                     // only over the plain Crewmate entry: with another role on top the Judge is gone
                     for (int i = 0; i < __result.Count; i++)
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) __result[i] = JudgeInfo();

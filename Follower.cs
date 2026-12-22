@@ -16,7 +16,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsCollection {
     public static class Follower {
-        public static readonly Color Color = new Color(0.7f, 0.7f, 0.7f);
+        public static readonly UnityEngine.Color Color = new Color(0.7f, 0.7f, 0.7f);
 
         public static CustomOption SpawnRate;
         public static CustomOption SpawnMinPlayers;
@@ -86,8 +86,7 @@ namespace UnknownsCollection {
             UCRpc.Register(RpcId, HandleModuleRpc);
         }
 
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalFollower() =>
@@ -329,16 +328,16 @@ namespace UnknownsCollection {
         // Host: resolves a deferred first death. A target the Paramedic brought back is no first
         // death any more; the next death is.
         private static void PendingTick() {
-            if (pendingTarget == byte.MaxValue || AmongUsClient.Instance == null || !AmongUsClient.Instance.AmHost) return;
-            if (!active || follower == null || hasCopied || !IsAlive(follower)) { pendingTarget = byte.MaxValue; return; }
-            var t = Helpers.playerById(pendingTarget);
-            if (t == null || t.Data == null) { pendingTarget = byte.MaxValue; return; }
-            if (!t.Data.IsDead) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Follower] {t.Data.PlayerName} was revived - no takeover, waiting for the next death.");
+            if (pendingTarget == byte.MaxValue || !UCFast.AmHost) return;
+            if (!active || follower.Gone() || hasCopied || !IsAlive(follower)) { pendingTarget = byte.MaxValue; return; }
+            var t = UCFast.Player(pendingTarget);
+            if (t.Gone() || t.Info().Gone()) { pendingTarget = byte.MaxValue; return; }
+            if (!t.Info().IsDead) {
+                UnknownsCollectionPlugin.Logger?.LogInfo($"[Follower] {t.Info().PlayerName} was revived - no takeover, waiting for the next death.");
                 pendingTarget = byte.MaxValue;
                 return;
             }
-            if (pendingAfterMeeting ? (MeetingHud.Instance != null || ExileController.Instance != null) : Time.time < pendingUntil) return;
+            if (pendingAfterMeeting ? (UCFast.InMeeting) : Time.time < pendingUntil) return;
             pendingTarget = byte.MaxValue;
             DoTakeover(t);
         }
@@ -442,7 +441,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (p == null || __result == null) return;
+                    if (p.Gone() || __result == null) return;
 
                     // The player whose role was taken gets it back, but only once the round is over
                     // (see rolesTakenOver). Checked before the Follower branch below because this is
@@ -469,7 +468,7 @@ namespace UnknownsCollection {
                         }
                     }
 
-                    if (!active || follower == null || p != follower) return;
+                    if (!active || follower.Gone() || !UCFast.Same(p, follower)) return;
 
                     // After the shift, the Follower has the real role (set by shiftRole), so let it show naturally.
                     if (hasCopied) return;

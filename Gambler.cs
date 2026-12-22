@@ -82,7 +82,7 @@ namespace UnknownsCollection {
         // ---- Theme ----
         // Crew modifier -> not a faction colour. Casino green, close enough to TOR's modifier look
         // to read as "extra trait" rather than "role".
-        public static readonly Color Color = new Color(0.35f, 0.85f, 0.45f);
+        public static readonly UnityEngine.Color Color = new Color(0.35f, 0.85f, 0.45f);
 
         // ---- Options (IDs 1610-1624) ----
         public static CustomOption SpawnRate;
@@ -342,13 +342,11 @@ namespace UnknownsCollection {
         }
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
+        private static bool InMeeting() => UCFast.InMeeting;
         public static bool IsLocalGambler() =>
-            active && gambler != null && PlayerControl.LocalPlayer != null
-            && gambler.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(gambler);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
 
@@ -594,21 +592,21 @@ namespace UnknownsCollection {
 
         private static void RecompleteTick() {
             if (recompleteIds.Count == 0) return;
-            var me = PlayerControl.LocalPlayer;
-            if (me == null || me.Data == null || me.Data.Tasks == null || me.myTasks == null) return;
+            var me = UCFast.Me;
+            if (me.Gone() || me.Info().Gone() || me.Info().Tasks == null || me.myTasks == null) return;
             bool resetLanded = true, objectsReady = true;
             foreach (uint id in recompleteIds) {
-                var info = me.Data.FindTaskById(id);
+                var info = me.Info().FindTaskById(id);
                 if (info == null || info.Complete) resetLanded = false;
                 bool hasObject = false;
-                foreach (var t in me.myTasks) if (t != null && t.Id == id) { hasObject = true; break; }
+                foreach (var t in me.myTasks) if (t.Exists() && t.Id == id) { hasObject = true; break; }
                 if (!hasObject) objectsReady = false;
             }
             bool late = Time.time - recompleteSince >= RecompleteFallback;
             if (!(resetLanded && objectsReady) && !late) return;
             int done = 0;
             foreach (uint id in recompleteIds) {
-                var info = me.Data.FindTaskById(id);
+                var info = me.Info().FindTaskById(id);
                 if (info == null || info.Complete) continue;
                 try { me.RpcCompleteTask(id); done++; } catch { }
             }
@@ -799,8 +797,8 @@ namespace UnknownsCollection {
         // UsefulTORStuff' SabotageTuning uses).
         private static bool DeadlySabotageActive() {
             try {
-                var ship = ShipStatus.Instance;
-                if (ship == null || ship.Systems == null) return false;
+                var ship = UCFast.Ship;
+                if (ship.Gone() || ship.Systems == null) return false;
                 ISystemType raw;
                 if (ship.Systems.TryGetValue(SystemTypes.Reactor, out raw) || ship.Systems.TryGetValue(SystemTypes.Laboratory, out raw)) {
                     var reactor = raw != null ? raw.TryCast<ReactorSystemType>() : null;
@@ -827,7 +825,7 @@ namespace UnknownsCollection {
                     // managed jackalCreatesSidekick can lose its detour to .NET tiering on one client,
                     // and that client kept a Gambler the rest had withdrawn. TOR's procedure body still
                     // sets Sidekick.sidekick everywhere, so this check agrees on every client.
-                    if (gambler != null && Sidekick.sidekick != null && Sidekick.sidekick.PlayerId == gambler.PlayerId) {
+                    if (gambler.Exists() && Sidekick.sidekick.Exists() && Sidekick.sidekick.PlayerId == gambler.PlayerId) {
                         UnknownsCollectionPlugin.Logger?.LogInfo("[Gambler] carrier is the Jackal's sidekick - modifier withdrawn (state check).");
                         WithdrawLocal();
                         return;
@@ -841,8 +839,8 @@ namespace UnknownsCollection {
                     if (!AmHost()) return;
 
                     // The round runs again (no meeting, no exile, ship up): hand out what the meeting settled.
-                    if (!InMeeting() && ShipStatus.Instance != null && (pendingSpeed || pendingCooldown)) {
-                        if (pendingSpeed && gambler != null && IsAlive(gambler)) {
+                    if (!InMeeting() && UCFast.Ship.Exists() && (pendingSpeed || pendingCooldown)) {
+                        if (pendingSpeed && gambler.Exists() && IsAlive(gambler)) {
                             WriteSpeedEffect(gambler.PlayerId, pendingSpeedMult, Time.time + (EffectDuration?.getFloat() ?? 30f));
                         }
                         pendingSpeed = false;
@@ -1190,15 +1188,15 @@ namespace UnknownsCollection {
                 cooldownEffectActiveThisRound = true;
                 lastCooldownMult = mult;
 
-                foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
-                    if (p == null || p.Data == null || p.Data.Role == null) continue;
-                    if (p.Data.Disconnected) continue;
+                foreach (var p in UCFast.Players) {
+                    if (p.Gone() || p.Info().Gone() || p.Info().Role.Gone()) continue;
+                    if (p.Info().Disconnected) continue;
                     // AUDIT-2026-08-23, L-30: an existing Jackal Sidekick is part of the killing team
                     // and has its own kill button (PlayerTuning's CustomButton.Update patch already
                     // scales it generically), but it keeps RoleTypes.Crewmate, so IsImpostor alone would
                     // let it dodge the whole effect.
-                    bool isSidekick = Sidekick.sidekick != null && Sidekick.sidekick.PlayerId == p.PlayerId;
-                    if (!p.Data.Role.IsImpostor && !isSidekick) continue;
+                    bool isSidekick = Sidekick.sidekick.Exists() && Sidekick.sidekick.PlayerId == p.PlayerId;
+                    if (!p.Info().Role.IsImpostor && !isSidekick) continue;
                     // Until the next meeting: MeetingClosePatch restores/clears it. A long fallback keeps
                     // a dropped meeting from making the effect permanent.
                     WriteCooldownEffect(p.PlayerId, mult, Time.time + 600f);
@@ -1356,7 +1354,7 @@ namespace UnknownsCollection {
             public static void Postfix(PlayerControl p, [HarmonyArgument(1)] bool showModifier,
                                         ref List<RoleInfo> __result) {
                 try {
-                    if (!active || gambler == null || p == null || p != gambler || __result == null) return;
+                    if (!active || gambler.Gone() || p.Gone() || !UCFast.Same(p, gambler) || __result == null) return;
                     if (!showModifier) return;
                     if (!__result.Contains(GamblerInfo())) __result.Add(GamblerInfo());
                 } catch (Exception e) {

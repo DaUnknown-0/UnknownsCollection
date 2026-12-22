@@ -72,8 +72,8 @@ namespace UnknownsCollection {
         // ================================================================================
         public static bool InLobby() =>
             DiagGallery() ||
-            (AmongUsClient.Instance != null && !AmongUsClient.Instance.IsGameStarted
-             && ShipStatus.Instance == null);
+            (UCFast.Client.Exists() && !UCFast.Client.IsGameStarted
+             && UCFast.Ship.Gone());
 
         // UTS' UI gallery autotest photographs the screens in freeplay; it publishes this flag.
         private static bool DiagGallery() {
@@ -435,7 +435,7 @@ namespace UnknownsCollection {
                     if (border > 0) a *= Mathf.Clamp01(outside + border + 0.5f);
                     px[y * n + x] = new Color(1f, 1f, 1f, a);
                 }
-            tex.SetPixels(px);
+            tex.SetPixels(px.ToIl2Cpp());
             tex.filterMode = FilterMode.Bilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.Apply(false, true);
@@ -462,7 +462,7 @@ namespace UnknownsCollection {
                     float right = w - 1f - lean * (1f - (y + 0.5f) / h);
                     px[y * w + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(right - (x + 0.5f) + 0.5f));
                 }
-            tex.SetPixels(px);
+            tex.SetPixels(px.ToIl2Cpp());
             tex.filterMode = FilterMode.Bilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.Apply(false, true);
@@ -646,7 +646,7 @@ namespace UnknownsCollection {
         /// <summary>The red X in the top-right corner of a card.</summary>
         [HideFromIl2Cpp]
         private static void CloseX(GameObject card, Action onClose) {
-            if (UCGameSkin.Ready && UCGameSkin.Sprite("BUTTON-ExitStandard") != null) { UCGameSkin.Close(card, onClose); return; }
+            if (UCGameSkin.Ready && UCGameSkin.Sprite("BUTTON-ExitStandard").Exists()) { UCGameSkin.Close(card, onClose); return; }
             Btn(card, new Vector2(1, 1), new Vector2(-Outline - 10f, -Outline - 10f), new Vector2(54, 54), "X", ColRed, onClose);
         }
 
@@ -760,15 +760,15 @@ namespace UnknownsCollection {
                 if (!inLobbyMenu) JoinLobbyMenu();
                 // with UTS's lobby menu the entry sits there; the own button only without it
                 bool own = show && !inLobbyMenu;
-                if (own && lobbyButton == null) BuildLobbyButton();
-                if (!own && lobbyButton != null) { Destroy(lobbyButton); lobbyButton = null; lobbyButtonRect = null; }
-                if (!show && panel != null) ClosePanel();
-                if (lobbyButtonRect != null) lobbyButtonRect.anchoredPosition = LobbyButtonPos();
+                if (own && lobbyButton.Gone()) BuildLobbyButton();
+                if (!own && lobbyButton.Exists()) { Destroy(lobbyButton); lobbyButton = null; lobbyButtonRect = null; }
+                if (!show && panel.Exists()) ClosePanel();
+                if (lobbyButtonRect.Exists()) lobbyButtonRect.anchoredPosition = LobbyButtonPos();
 
                 // A question that outlives the lobby (the game started first) is dropped (Opus audit round 2).
                 if (UCColorGrant.HasPending && !UCColorGrant.InLobby()) UCColorGrant.DropPending();
                 if (UCColorGrant.HasPending && !promptShown) BuildPrompt();
-                if (!UCColorGrant.HasPending && prompt != null) ClosePrompt();
+                if (!UCColorGrant.HasPending && prompt.Exists()) ClosePrompt();
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[UCColorGrant] UI tick failed: {e}");
             }
@@ -782,8 +782,8 @@ namespace UnknownsCollection {
         [HideFromIl2Cpp]
         private void ReadKeyboard() {
             try {
-                var me = PlayerControl.LocalPlayer;
-                if (me != null) me.moveable = false;
+                var me = UCFast.Me;
+                if (me.Exists()) me.moveable = false;
 
                 string typed = Input.inputString;
                 if (string.IsNullOrEmpty(typed)) return;
@@ -805,7 +805,7 @@ namespace UnknownsCollection {
 
         [HideFromIl2Cpp]
         private static bool ShouldShow() =>
-            AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost
+            UCFast.AmHost
             && UCColorGrant.InLobby() && UCColors.Installed;
 
         /*
@@ -819,7 +819,7 @@ namespace UnknownsCollection {
         private void JoinLobbyMenu() {
             try {
                 if (!(AppDomain.CurrentDomain.GetData("UTS.LobbyMenu.Add")
-                        is Action<string, int, Func<bool>, Func<string>, Action, Color> add)) return;
+                        is Action<string, int, Func<bool>, Func<string>, Action, UnityEngine.Color> add)) return;
                 add("uc.colorgrant", 50, ShouldShow, () => UCLocalization.Tr("uc.colorgrant.lobby_button"),
                     () => Instance?.TogglePanel(), new Color(0.35f, 0.1f, 0.5f));
                 inLobbyMenu = true;
@@ -854,7 +854,7 @@ namespace UnknownsCollection {
 
         [HideFromIl2Cpp]
         private void ClosePanel() {
-            if (panel != null) { Destroy(panel); panel = null; }
+            if (panel.Exists()) { Destroy(panel); panel = null; }
             StopTyping();
         }
 
@@ -866,7 +866,7 @@ namespace UnknownsCollection {
 
         [HideFromIl2Cpp]
         private void ClosePrompt() {
-            if (prompt != null) { Destroy(prompt); prompt = null; }
+            if (prompt.Exists()) { Destroy(prompt); prompt = null; }
             promptShown = false;
         }
 

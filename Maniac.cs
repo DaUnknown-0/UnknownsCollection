@@ -16,7 +16,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsCollection {
     public static class Maniac {
-        public static readonly Color Color = Palette.ImpostorRed;
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed;
 
         public static CustomOption SpawnRate;
         public static CustomOption SpawnMinPlayers;
@@ -101,16 +101,14 @@ namespace UnknownsCollection {
             UCRpc.Register(RpcId, HandleModuleRpc);
         }
 
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool InMeeting() => UCFast.InMeeting;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalManiac() =>
-            maniac != null && PlayerControl.LocalPlayer != null && maniac.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            UCFast.IsMe(maniac);
         public static bool LocalHasBomb() =>
-            bombCarrier != null && PlayerControl.LocalPlayer != null
-            && bombCarrier.PlayerId == PlayerControl.LocalPlayer.PlayerId && bombDetected;
+            UCFast.IsMe(bombCarrier) && bombDetected;
 
         // Unchecked murder RPC byte (from TOR's enum)
         internal static byte uncheckedMurderRpc = 108;
@@ -166,7 +164,7 @@ namespace UnknownsCollection {
         private static readonly List<PlayerControl> bombUntargetablesCache = new List<PlayerControl>(1);
         private static List<PlayerControl> BombUntargetables() {
             bombUntargetablesCache.Clear();
-            if (Mini.mini != null && !Mini.isGrownUp()) bombUntargetablesCache.Add(Mini.mini);
+            if (Mini.mini.Exists() && !Mini.isGrownUp()) bombUntargetablesCache.Add(Mini.mini);
             return bombUntargetablesCache;
         }
 
@@ -338,10 +336,10 @@ namespace UnknownsCollection {
             if (defuseCarrier == byte.MaxValue || defuseSent || Time.time < defuseStartAt) return;
             // a system crash already on screen (only possible when the host started it by hand): defuse after it
             if (BugCrash.ShowRunning) return;
-            var hud = MeetingHud.Instance;
-            if (hud == null) return;
+            var hud = UCFast.Meeting;
+            if (hud.Gone()) return;
             defuseSent = true;
-            var carrier = Helpers.playerById(defuseCarrier);
+            var carrier = UCFast.Player(defuseCarrier);
             if (!IsAlive(carrier) || hud.state == MeetingHud.VoteStates.Results || hud.state == MeetingHud.VoteStates.Proceeding) {
                 defuseCarrier = byte.MaxValue;
                 return;
@@ -604,7 +602,7 @@ namespace UnknownsCollection {
                 var hud = HudManager.Instance;
                 if (hud == null) { p.moveable = wasMovable; return; }
                 hud.StartCoroutine(Effects.Lerp(duration, new Action<float>((t) => {
-                    if (t == 1f && p != null && wasMovable) p.moveable = true;
+                    if (t == 1f && p.Exists() && wasMovable) p.moveable = true;
                 })));
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[Maniac] FreezeLocal failed: {e.Message}");
@@ -792,9 +790,9 @@ namespace UnknownsCollection {
         static class HudUpdatePatch {
             public static void Postfix() {
                 try {
-                    if (AmongUsClient.Instance == null || !AmongUsClient.Instance.AmHost) return;
+                    if (!UCFast.AmHost) return;
                     HostDefuseTick();
-                    if (!active || bombCarrier == null) return;
+                    if (!active || bombCarrier.Gone()) return;
                     if (InMeeting()) {
                         // MeetingHud.Start's own postfix (MeetingStartPatch) runs on every client,
                         // including this host, and already clears the bomb locally the instant a
@@ -837,13 +835,13 @@ namespace UnknownsCollection {
                             // included), subject to the "Explosion Hits" + "Pierces Shield" options. Cache
                             // the centre and collect victims BEFORE SendExplode — that RPC clears the bomb
                             // state (bombCarrier becomes null) on every client, including this one.
-                            Vector2 center = bombCarrier.GetTruePosition();
+                            Vector2 center = bombCarrier.TruePos();
                             float range = BombRange();
                             byte carrierId = bombCarrier.PlayerId;
                             var victims = new List<byte>();
-                            foreach (var p in PlayerControl.AllPlayerControls) {
-                                if (p == null) continue;
-                                if (Vector2.Distance(center, p.GetTruePosition()) > range) continue;
+                            foreach (var p in UCFast.Players) {
+                                if (p.Gone()) continue;
+                                if (Vector2.Distance(center, p.TruePos()) > range) continue;
                                 if (!BlastCanKill(p)) continue;
                                 victims.Add(p.PlayerId);
                             }
@@ -863,17 +861,17 @@ namespace UnknownsCollection {
                             // false, ignoreIfKillerIsDead: true)) and what the Warlock's curse proxy kill
                             // does. A dead Maniac still gets the attribution, like TOR's dead Bomber.
                             byte killerId = carrierId;
-                            if (maniac != null) {
+                            if (maniac.Exists()) {
                                 killerId = maniac.PlayerId;
                                 // If his own blast catches him, the Maniac dies LAST - every other death is
                                 // then still attributed while he is alive (Bait's delayed report, Medium info).
                                 if (victims.Remove(killerId)) victims.Add(killerId);
                             }
                             SendExplode(carrierId);
-                            var killerPc = Helpers.playerById(killerId);
+                            var killerPc = UCFast.Player(killerId);
                             foreach (byte vid in victims) {
-                                var victimPc = Helpers.playerById(vid);
-                                if (victimPc != null && victimPc.PlayerId != killerId && !BlastPassesTorCheck(killerPc, victimPc)) continue;
+                                var victimPc = UCFast.Player(vid);
+                                if (victimPc.Exists() && victimPc.PlayerId != killerId && !BlastPassesTorCheck(killerPc, victimPc)) continue;
                                 RpcUncheckedMurder(killerId, vid);
                             }
                             SendClear();
@@ -892,12 +890,12 @@ namespace UnknownsCollection {
             // itself still carries the TRUE killer id, which is what makes Bait/kill-count work.
             private static void RpcUncheckedMurder(byte sourceId, byte targetId) {
                 try {
-                    MessageWriter w = AmongUsClient.Instance.StartRpcImmediately(
-                        PlayerControl.LocalPlayer.NetId, uncheckedMurderRpc, SendOption.Reliable, -1);
+                    MessageWriter w = UCFast.Client.StartRpcImmediately(
+                        UCFast.Me.NetId, uncheckedMurderRpc, SendOption.Reliable, -1);
                     w.Write(sourceId);
                     w.Write(targetId);
                     w.Write((byte)0);
-                    AmongUsClient.Instance.FinishRpcImmediately(w);
+                    UCFast.Client.FinishRpcImmediately(w);
                     RPCProcedure.uncheckedMurderPlayer(sourceId, targetId, 0);
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Maniac] RpcUncheckedMurder failed: {e}");
@@ -919,8 +917,8 @@ namespace UnknownsCollection {
 
                     // Bomb carrier warning text (local)
                     if (LocalHasBomb() && !InMeeting()) {
-                        var me = PlayerControl.LocalPlayer;
-                        if (me != null && me.cosmetics?.nameText != null) {
+                        var me = UCFast.Me;
+                        if (me.Exists() && (me.cosmetics?.nameText).Exists()) {
                             var t = me.cosmetics.nameText.text;
                             var tag = BombTagText();
                             if (!t.Contains(tag))
@@ -949,13 +947,13 @@ namespace UnknownsCollection {
         // Silencer.UpdateTargeting(). No target while a bomb is already planted, in a meeting, dead,
         // or not the Maniac at all - matches the button's own Show condition below.
         private static void UpdateTargeting() {
-            if (!IsLocalManiac() || InMeeting() || bombCarrier != null
-                || PlayerControl.LocalPlayer.Data == null || PlayerControl.LocalPlayer.Data.IsDead) {
+            if (!IsLocalManiac() || InMeeting() || bombCarrier.Exists()
+                || UCFast.Me.Info().Gone() || UCFast.Me.Info().IsDead) {
                 currentTarget = null;
                 return;
             }
             currentTarget = PlayerControlFixedUpdatePatch.setTarget(true, untargetablePlayers: BombUntargetables());
-            if (currentTarget != null) PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, Color);
+            if (currentTarget.Exists()) PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, Color);
         }
 
         // Mini scaling for the BOMB button, mirroring TOR's own miniCooldownUpdate
@@ -972,8 +970,8 @@ namespace UnknownsCollection {
             if (bombButton == null) return;
             float baseCooldown = BombCooldown != null ? BombCooldown.getFloat() : 25f;
             float multiplier = 1f;
-            var me = PlayerControl.LocalPlayer;
-            if (Mini.mini != null && me != null && me.PlayerId == Mini.mini.PlayerId)
+            var me = UCFast.Me;
+            if (Mini.mini.Exists() && me.Exists() && me.PlayerId == Mini.mini.PlayerId)
                 multiplier = Mini.isGrownUp() ? 0.66f : 2f;
             bombButton.MaxTimer = baseCooldown * multiplier;
         }
@@ -983,9 +981,9 @@ namespace UnknownsCollection {
         // Escalates only across the final 30% of the pass window: volume 0.7 -> 1.0, pitch 1.0 -> 1.4.
         private static void UpdateFuseEscalation() {
             try {
-                if (fuseSource == null || !bombDetected || bombCarrier == null) return;
-                var me = PlayerControl.LocalPlayer;
-                if (me == null || me.PlayerId != bombCarrier.PlayerId) return;
+                if (fuseSource.Gone() || !bombDetected || bombCarrier.Gone()) return;
+                var me = UCFast.Me;
+                if (me.Gone() || me.PlayerId != bombCarrier.PlayerId) return;
                 float passWindow = BombPassWindow();
                 if (passWindow <= 0f) return;
                 float progress = Mathf.Clamp01((Time.time - bombDetectedAt) / passWindow);
@@ -1032,7 +1030,7 @@ namespace UnknownsCollection {
         private static bool fuseShown;
         private static void UpdateManiacFuseDisplay() {
             if (bombButton == null || !IsLocalManiac()) { fuseShown = false; return; }
-            if (bombCarrier != null) {
+            if (bombCarrier.Exists()) {
                 float left = bombDetected
                     ? BombPassWindow() - (Time.time - bombDetectedAt)
                     : BombUnawareDelay() - (Time.time - bombPlacedAt) + BombPassWindow();
@@ -1065,8 +1063,8 @@ namespace UnknownsCollection {
                         // Stays visible while the bomb is out: like TOR's Bomber, the button counts the
                         // fuse down (User 04.10.); it cannot be used until the bomb is gone.
                         () => active && IsLocalManiac()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => PlayerControl.LocalPlayer.CanMove && currentTarget != null && bombCarrier == null,
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => UCFast.Me.CanMove && currentTarget.Exists() && bombCarrier.Gone(),
                         () => { },
                         bombSprite,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.lowerRowCenter,
@@ -1086,9 +1084,9 @@ namespace UnknownsCollection {
                             passButton.Timer = 0.1f;
                         },
                         () => active && LocalHasBomb()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => PlayerControl.LocalPlayer.CanMove
-                              && PlayerControlFixedUpdatePatch.setTarget(untargetablePlayers: BombUntargetables()) != null,
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => UCFast.Me.CanMove
+                              && PlayerControlFixedUpdatePatch.setTarget(untargetablePlayers: BombUntargetables()).Exists(),
                         () => { },
                         passSprite,
                         PassButtonDefaultPos,
@@ -1154,7 +1152,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || maniac == null || p == null || p != maniac || __result == null) return;
+                    if (!active || maniac.Gone() || p.Gone() || !UCFast.Same(p, maniac) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) {

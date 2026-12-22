@@ -57,8 +57,8 @@ namespace UnknownsCollection {
         private static GameObject auraGo;
         private static SpriteRenderer[] auraParts;
 
-        public static void SpawnMorphShimmer(Vector2 at) => Spawn(0, at, at, 0.40f, 14);
-        public static void SpawnShootTracer(Vector2 from, Vector2 to) => Spawn(1, from, to, 0.14f, 10);
+        public static void SpawnMorphShimmer(UnityEngine.Vector2 at) => Spawn(0, at, at, 0.40f, 14);
+        public static void SpawnShootTracer(UnityEngine.Vector2 from, UnityEngine.Vector2 to) => Spawn(1, from, to, 0.14f, 10);
 
         private static void Spawn(int kind, Vector2 from, Vector2 to, float life, int count) {
             try {
@@ -81,12 +81,13 @@ namespace UnknownsCollection {
         }
 
         private static void Tick() {
+            if (effects.Count == 0 && !Copycat.active && auraGo is null) return;
             try {
                 float now = Time.time;
                 for (int i = effects.Count - 1; i >= 0; i--) {
                     var e = effects[i];
-                    if (e.go == null || now - e.start >= e.life) {
-                        if (e.go != null) UnityEngine.Object.Destroy(e.go);
+                    if (e.go.Gone() || now - e.start >= e.life) {
+                        if (e.go.Exists()) UnityEngine.Object.Destroy(e.go);
                         effects.RemoveAt(i);
                         continue;
                     }
@@ -111,15 +112,15 @@ namespace UnknownsCollection {
                 float ang = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
                 for (int i = 0; i < e.parts.Length; i++) {
                     var sr = e.parts[i];
-                    if (sr == null) continue;
+                    if (sr.Gone()) continue;
                     float v = Hash(e.seed + i);
                     float trail = i / (float)Mathf.Max(1, e.parts.Length - 1);
                     // Positions are relative to the root, which stays fixed at `from` (never moved).
                     Vector2 segPos = Vector2.Lerp(e.from, head, Mathf.Clamp01(1f - trail * 0.5f)) - e.from;
-                    sr.transform.localPosition = new Vector3(segPos.x, segPos.y, 0f);
+                    sr.SetLocalPos(new Vector3(segPos.x, segPos.y, 0f));
                     sr.transform.localRotation = Quaternion.Euler(0, 0, ang);
-                    sr.transform.localScale = new Vector3(0.5f - trail * 0.25f, 0.07f, 1f);
-                    sr.color = Tint(Color.Lerp(White, Purple, v * 0.5f), (1f - t) * (1f - trail * 0.4f));
+                    sr.SetLocalScale(new Vector3(0.5f - trail * 0.25f, 0.07f, 1f));
+                    sr.SetTint(Tint(Color.Lerp(White, Purple, v * 0.5f), (1f - t) * (1f - trail * 0.4f)));
                 }
                 return;
             }
@@ -127,7 +128,7 @@ namespace UnknownsCollection {
             // shimmer: a brief upward-drifting sparkle burst at the Copycat's own position
             for (int i = 0; i < e.parts.Length; i++) {
                 var sr = e.parts[i];
-                if (sr == null) continue;
+                if (sr.Gone()) continue;
                 float u = Hash(e.seed + i);
                 float v = Hash(e.seed + i * 7 + 3);
                 float ang = u * Mathf.PI * 2f;
@@ -135,9 +136,9 @@ namespace UnknownsCollection {
                 float r = 0.10f + ease * (0.40f + 0.30f * v);
                 var pos = Rot(ang, r);
                 pos.y += ease * 0.30f;
-                sr.transform.localPosition = pos;
-                sr.transform.localScale = Vector3.one * (0.18f + 0.12f * v) * (0.6f + t * 0.6f);
-                sr.color = Tint(Color.Lerp(White, Purple, v), (1f - ease) * 0.85f);
+                sr.SetLocalPos(pos);
+                sr.SetLocalScale(Vector3.one * (0.18f + 0.12f * v) * (0.6f + t * 0.6f));
+                sr.SetTint(Tint(Color.Lerp(White, Purple, v), (1f - ease) * 0.85f));
             }
         }
 
@@ -145,15 +146,15 @@ namespace UnknownsCollection {
         // re-checked from scratch every frame, exactly like PoltergeistFx.TickAura. ----
         private static void TickAura() {
             bool show = Copycat.active && Copycat.shielded && Copycat.IsLocalCopycat()
-                        && PlayerControl.LocalPlayer != null
-                        && PlayerControl.LocalPlayer.Data != null
-                        && !PlayerControl.LocalPlayer.Data.IsDead
-                        && MeetingHud.Instance == null;
+                        && UCFast.Me.Exists()
+                        && UCFast.Me.Info().Exists()
+                        && !UCFast.Me.Info().IsDead
+                        && !UCFast.MeetingUp;
             if (!show) {
-                if (auraGo != null) auraGo.SetActive(false);
+                if (auraGo.Exists()) auraGo.Show(false);
                 return;
             }
-            if (auraGo == null) {
+            if (auraGo.Gone()) {
                 auraGo = new GameObject("CopycatAura") { layer = 11 };
                 auraParts = new SpriteRenderer[6];
                 for (int i = 0; i < auraParts.Length; i++) {
@@ -164,16 +165,16 @@ namespace UnknownsCollection {
                     auraParts[i] = sr;
                 }
             }
-            auraGo.SetActive(true);
-            var p = PlayerControl.LocalPlayer.GetTruePosition();
-            auraGo.transform.position = new Vector3(p.x, p.y, -1.2f);
+            auraGo.Show(true);
+            var p = UCFast.Me.TruePos();
+            auraGo.SetWorldPos(new Vector3(p.x, p.y, -1.2f));
             float now = Time.time;
             for (int i = 0; i < auraParts.Length; i++) {
                 float a = now * (0.7f + i * 0.11f) + i * 1.1f;
                 float r = 0.40f + 0.08f * Mathf.Sin(now * 1.5f + i * 2f);
-                auraParts[i].transform.localPosition = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.7f + 0.05f, 0f);
-                auraParts[i].transform.localScale = Vector3.one * (0.22f + 0.05f * Mathf.Sin(now * 2f + i));
-                auraParts[i].color = Tint(Purple, 0.20f + 0.10f * Flicker(i, 4.5f));
+                auraParts[i].SetLocalPos(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.7f + 0.05f, 0f));
+                auraParts[i].SetLocalScale(Vector3.one * (0.22f + 0.05f * Mathf.Sin(now * 2f + i)));
+                auraParts[i].SetTint(Tint(Purple, 0.20f + 0.10f * Flicker(i, 4.5f)));
             }
         }
 

@@ -50,7 +50,7 @@ namespace UnknownsCollection {
         private static float showUntil = -1f;     // host: the crash show (glitch, blue screen, reboot) runs until then
 
         /// Host: a system crash is on screen in this meeting right now.
-        internal static bool ShowRunning => Time.time < showUntil && MeetingHud.Instance != null;
+        internal static bool ShowRunning => Time.time < showUntil && UCFast.MeetingUp;
         private static bool skipOwed;             // local: failed the reboot, vote Skip once voting is open
 
         private static TheOtherRoles.Objects.CustomButton button;
@@ -62,8 +62,8 @@ namespace UnknownsCollection {
 
         private static bool On() => SystemCrash == null || SystemCrash.getBool();
         private static float Reboot() => RebootTime != null ? RebootTime.getFloat() : 10f;
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool InMeeting() => UCFast.InMeeting;
 
         internal static void Reset() {
             usedLocal = armed = pending = skipOwed = armUsedHost = false;
@@ -222,8 +222,8 @@ namespace UnknownsCollection {
 
         private static void HostTick() {
             if (!pending || !AmHost() || Time.time < crashAt) return;
-            var hud = MeetingHud.Instance;
-            if (hud == null) return;
+            var hud = UCFast.Meeting;
+            if (hud.Gone()) return;
             if (hud.state == MeetingHud.VoteStates.Results || hud.state == MeetingHud.VoteStates.Proceeding) return;
             pending = false;
             // The bomb defuse goes first: it decides about a life and belongs to this meeting, the crash can wait for
@@ -304,8 +304,8 @@ namespace UnknownsCollection {
                             UCAssets.PlayBugGlitch(UCAssets.VolSoft);
                         },
                         () => Bug.active && Bug.IsLocalBug() && On() && !usedLocal
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => PlayerControl.LocalPlayer.CanMove && !InMeeting(),
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => UCFast.Me.CanMove && !InMeeting(),
                         () => { },
                         icon,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.lowerRowRight,

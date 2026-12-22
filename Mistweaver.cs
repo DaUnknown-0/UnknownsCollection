@@ -35,7 +35,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsCollection {
     public static class Mistweaver {
-        public static readonly Color Color = Palette.ImpostorRed;
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed;
         // pale blue-grey fill; the puff texture brings its own darker rim
         private static readonly Color FogTint = new Color(0.80f, 0.83f, 0.90f, 1f);
 
@@ -98,16 +98,16 @@ namespace UnknownsCollection {
         }
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+        private static bool AmHost() => UCFast.AmHost;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
-        public static bool IsMistweaver(PlayerControl p) => active && mistweaver != null && p != null && p.PlayerId == mistweaver.PlayerId;
-        private static bool IsLocalMistweaver() => IsMistweaver(PlayerControl.LocalPlayer);
+        private static bool InMeeting() => UCFast.InMeeting;
+        public static bool IsMistweaver(PlayerControl p) => active && mistweaver.Exists() && p.Exists() && p.PlayerId == mistweaver.PlayerId;
+        private static bool IsLocalMistweaver() => IsMistweaver(UCFast.Me);
         private static float VisionShare => Mathf.Clamp((VisionPercent?.getFloat() ?? 25f) / 100f, 0.05f, 1f);
 
         /// <summary>Is this point inside a live fog patch?</summary>
-        public static bool InFog(Vector2 at) {
+        public static bool InFog(UnityEngine.Vector2 at) {
             if (fogs.Count == 0) return false;
             float now = Time.time;
             foreach (var f in fogs) if (now < f.until && Vector2.Distance(f.pos, at) <= f.radius) return true;
@@ -115,7 +115,7 @@ namespace UnknownsCollection {
         }
 
         /// <summary>Bellringer: is a bell at this point muffled by fog?</summary>
-        public static bool MufflesAt(Vector2 at) => (MuffleBells?.getBool() ?? true) && InFog(at);
+        public static bool MufflesAt(UnityEngine.Vector2 at) => (MuffleBells?.getBool() ?? true) && InFog(at);
 
         // ---- Vision (called from UCVision, stage 2c) ----
         // Only the local player's own light is computed with this; the blend keeps the radius from
@@ -130,10 +130,10 @@ namespace UnknownsCollection {
         }
 
         private static bool LocalShouldBeFogged() {
-            var lp = PlayerControl.LocalPlayer;
-            if (lp == null || lp.Data == null || lp.Data.IsDead) return false;
-            if (lp.Data.Role != null && lp.Data.Role.IsImpostor) return false;
-            return InFog(lp.GetTruePosition());
+            var lp = UCFast.Me;
+            if (lp.Gone() || lp.Info().Gone() || lp.Info().IsDead) return false;
+            if (lp.Info().Role.Exists() && lp.Info().Role.IsImpostor) return false;
+            return InFog(lp.TruePos());
         }
 
         internal static float LocalBlend => blend;
@@ -196,8 +196,8 @@ namespace UnknownsCollection {
 
         // ---- Weave (Mistweaver -> everyone) ----
         internal static bool CanWeave() {
-            var lp = PlayerControl.LocalPlayer;
-            return lp != null && lp.Data != null && !lp.Data.IsDead && !InMeeting();
+            var lp = UCFast.Me;
+            return lp.Exists() && lp.Info().Exists() && !lp.Info().IsDead && !InMeeting();
         }
 
         /// <summary>Weaves fog at the local player's feet (button and self test).</summary>
@@ -232,16 +232,17 @@ namespace UnknownsCollection {
 
         // ---- per-frame (UCFx tick) ----
         private static void Tick() {
+            if (blend <= 0f && fogs.Count == 0) return;   // no fog, nobody coming out of one
             float dt = Time.deltaTime;
             float target = LocalShouldBeFogged() ? 1f : 0f;
             blend = Mathf.MoveTowards(blend, target, dt / BlendSeconds);
             if (fogs.Count == 0) return;
-            if (MeetingHud.Instance != null) { ClearFogs(); return; }   // a meeting lifts the fog
+            if (UCFast.MeetingUp) { ClearFogs(); return; }   // a meeting lifts the fog
             float now = Time.time;
             for (int i = fogs.Count - 1; i >= 0; i--) {
                 var f = fogs[i];
                 if (now >= f.until) {
-                    if (f.obj != null) UnityEngine.Object.Destroy(f.obj);
+                    if (f.obj.Exists()) UnityEngine.Object.Destroy(f.obj);
                     fogs.RemoveAt(i);
                     continue;
                 }
@@ -285,18 +286,18 @@ namespace UnknownsCollection {
         }
 
         private static void AnimateFog(Fog f, float now) {
-            if (f.obj == null || f.puffs == null) return;
+            if (f.obj.Gone() || f.puffs == null) return;
             float age = now - f.born, left = f.until - now;
             float fade = Mathf.Clamp01(age / 0.8f) * Mathf.Clamp01(left / 1.5f);
             for (int i = 0; i < f.puffs.Length; i++) {
                 var sr = f.puffs[i];
-                if (sr == null) continue;
+                if (sr.Gone()) continue;
                 float ph = f.puffPhase[i];
                 var drift = new Vector2(Mathf.Sin(now * 0.35f + ph), Mathf.Cos(now * 0.29f + ph * 1.3f)) * 0.18f * f.radius;
-                sr.transform.localPosition = new Vector3(f.puffOffsets[i].x + drift.x, f.puffOffsets[i].y + drift.y, -0.001f * i);
+                sr.SetLocalPos(new Vector3(f.puffOffsets[i].x + drift.x, f.puffOffsets[i].y + drift.y, -0.001f * i));
                 sr.transform.localRotation = Quaternion.Euler(0f, 0f, now * (i % 2 == 0 ? 6f : -5f) + ph * 30f);
                 float a = (i < 5 ? 0.5f : 0.75f) * fade;   // overlapping inner puffs add up, the outer ones draw the edge
-                sr.color = new Color(FogTint.r, FogTint.g, FogTint.b, a);
+                sr.SetTint(new Color(FogTint.r, FogTint.g, FogTint.b, a));
             }
         }
 
@@ -328,12 +329,12 @@ namespace UnknownsCollection {
                         float light = 0.9f + 0.1f * (dy / c) + 0.08f * (noise - 0.5f);   // a little brighter on top
                         col = new Color(light, light, light, 0.62f + 0.1f * noise);
                         float band = edge - d;
-                        if (band < 0.07f) col = Color.Lerp(rim, col, Mathf.Clamp01((band - 0.035f) / 0.035f));
+                        if (band < 0.07f) col = Rgba.Lerp(rim, col, Mathf.Clamp01((band - 0.035f) / 0.035f));
                         if (band < 0.012f) col.a *= band / 0.012f;   // antialiased outer edge
                     }
                     tex.SetPixel(x, y, col);
                 }
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave;
             var s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
             s.hideFlags |= HideFlags.HideAndDontSave;
@@ -362,11 +363,11 @@ namespace UnknownsCollection {
                         if (best > -0.018f) cloud = new Color(0.25f, 0.27f, 0.33f, 1f);
                         // the eyes glow through the cloud a little
                         float glow = (e1 < 0.05f || e2 < 0.05f) ? 0.35f : 0f;
-                        col = Color.Lerp(cloud, new Color(1f, 0.25f, 0.2f, 1f), glow);
+                        col = Rgba.Lerp(cloud, new Color(1f, 0.25f, 0.2f, 1f), glow);
                     }
                     tex.SetPixel(x, y, col);
                 }
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave;
             var s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 115f);
             s.hideFlags |= HideFlags.HideAndDontSave;
@@ -381,8 +382,8 @@ namespace UnknownsCollection {
                 try {
                     fogButton = new CustomButton(
                         () => { if (WeaveHere()) fogButton.Timer = fogButton.MaxTimer; },
-                        () => IsLocalMistweaver() && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => PlayerControl.LocalPlayer.CanMove && CanWeave(),
+                        () => IsLocalMistweaver() && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => UCFast.Me.CanMove && CanWeave(),
                         () => { fogButton.Timer = fogButton.MaxTimer; },
                         IconSprite,
                         CustomButton.ButtonPositions.upperRowLeft,

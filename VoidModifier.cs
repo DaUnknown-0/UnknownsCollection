@@ -69,7 +69,7 @@ namespace UnknownsCollection {
         // Void purple (the Tower-Defense-Simulator "void" look: black, deep purple, hot magenta).
         // Distinct from the Poltergeist's lavender and the Copycat's pink; the King moved to royal
         // blue so the two purples never sit next to each other.
-        public static readonly Color Color = new Color(0.62f, 0.22f, 0.95f);
+        public static readonly UnityEngine.Color Color = new Color(0.62f, 0.22f, 0.95f);
         private static readonly Color VoidMagenta = new Color(1f, 0.25f, 0.90f);
         private static readonly Color VoidDeep = new Color(0.32f, 0.08f, 0.55f);
 
@@ -140,9 +140,8 @@ namespace UnknownsCollection {
         }
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalVoid() =>
@@ -216,9 +215,9 @@ namespace UnknownsCollection {
         private static bool AfterDeathModifiersVisible() {
             try {
                 if (CustomOptionHolder.modifiersAreHidden == null || !CustomOptionHolder.modifiersAreHidden.getBool()) return true;
-                if (PlayerControl.LocalPlayer?.Data != null && PlayerControl.LocalPlayer.Data.IsDead) return true;
-                return AmongUsClient.Instance != null
-                       && AmongUsClient.Instance.GameState == InnerNet.InnerNetClient.GameStates.Ended;
+                if ((UCFast.Me?.Info()).Exists() && UCFast.Me.Info().IsDead) return true;
+                return UCFast.Client.Exists()
+                       && UCFast.Client.GameState == InnerNet.InnerNetClient.GameStates.Ended;
             } catch { return true; }
         }
 
@@ -455,7 +454,7 @@ namespace UnknownsCollection {
         private static void Tick() {
             if (!styling) return;
             try {
-                if (mainText == null || ExileController.Instance == null) { StopStyling(); return; }
+                if (mainText.Gone() || !UCFast.ExileUp) { StopStyling(); return; }
                 float now = Time.time;
                 string shown = mainText.text ?? "";
 
@@ -470,27 +469,27 @@ namespace UnknownsCollection {
                 // Main line: void violet, a magenta flicker during a burst, a slow breathing pulse
                 // otherwise (so the colour never looks static even between jolts).
                 float breathe = 0.85f + 0.15f * Mathf.Sin((now - styleStart) * 5.5f);
-                Color main = burst ? Color.Lerp(Color, VoidMagenta, 0.6f) : Color * breathe;
+                Color main = burst ? Rgba.Lerp(Color, VoidMagenta, 0.6f) : (Rgba)Color * breathe;
                 mainText.color = new Color(main.r, main.g, main.b, 1f);
                 Vector3 jolt = burst
                     ? new Vector3(((float)rnd.NextDouble() - 0.5f) * 0.06f, ((float)rnd.NextDouble() - 0.5f) * 0.03f, 0f)
                     : Vector3.zero;
-                mainText.transform.localPosition = mainHome + jolt;
+                mainText.transform.SetLocalPos(mainHome + jolt);
 
                 // Ghosts: chromatic-aberration offsets, wider and noisier during a burst.
                 float spread = burst ? 0.09f : 0.025f;
                 float ghostAlpha = burst ? 0.75f : 0.30f;
                 string ghostText = burst && noisyGhostText != null && noisyGhostText.Length == shown.Length
                     ? noisyGhostText : shown;
-                if (ghostA != null) {
+                if (ghostA.Exists()) {
                     ghostA.text = ghostText;
                     ghostA.color = new Color(VoidMagenta.r, VoidMagenta.g, VoidMagenta.b, ghostAlpha);
-                    ghostA.transform.localPosition = mainHome + new Vector3(-spread, spread * 0.35f, 0.01f) + jolt * 0.5f;
+                    ghostA.transform.SetLocalPos(mainHome + new Vector3(-spread, spread * 0.35f, 0.01f) + jolt * 0.5f);
                 }
-                if (ghostB != null) {
+                if (ghostB.Exists()) {
                     ghostB.text = burst ? shown : ghostText;
                     ghostB.color = new Color(VoidDeep.r * 1.6f, VoidDeep.g * 1.6f, VoidDeep.b * 1.6f, ghostAlpha);
-                    ghostB.transform.localPosition = mainHome + new Vector3(spread, -spread * 0.35f, 0.01f) - jolt * 0.5f;
+                    ghostB.transform.SetLocalPos(mainHome + new Vector3(spread, -spread * 0.35f, 0.01f) - jolt * 0.5f);
                 }
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[Void] exile glitch tick failed: {e.Message}");
@@ -541,7 +540,7 @@ namespace UnknownsCollection {
             public static void Postfix(PlayerControl p, [HarmonyArgument(1)] bool showModifier,
                                         ref List<RoleInfo> __result) {
                 try {
-                    if (!active || voidPlayer == null || p == null || p != voidPlayer || __result == null) return;
+                    if (!active || voidPlayer.Gone() || p.Gone() || !UCFast.Same(p, voidPlayer) || __result == null) return;
                     if (!showModifier) return;
                     if (!AfterDeathModifiersVisible()) return;   // hidden like VIP/Bait/Bloody
                     if (!__result.Contains(VoidInfo())) __result.Add(VoidInfo());

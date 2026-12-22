@@ -41,7 +41,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsCollection {
     public static class Faker {
-        public static readonly Color Color = Palette.ImpostorRed;
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed;
 
         // ---- Options (IDs 1794-1799) ----
         public static CustomOption SpawnRate;
@@ -94,13 +94,13 @@ namespace UnknownsCollection {
         public static void TryPatch(Harmony harmony) => UCRpc.Register(RpcId, HandleModuleRpc);
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool InMeeting() => UCFast.InMeeting;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalFaker() =>
-            active && faker != null && PlayerControl.LocalPlayer != null && faker.PlayerId == PlayerControl.LocalPlayer.PlayerId;
-        private static bool Alive(PlayerControl p) => p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+            active && UCFast.IsMe(faker);
+        private static bool Alive(PlayerControl p) => UCFast.IsAlive(p);
 
         // ---- RPC ----
         private static MessageWriter BeginRpc(byte sub) {
@@ -208,7 +208,7 @@ namespace UnknownsCollection {
             for (int i = pending.Count - 1; i >= 0; i--) {
                 var p = pending[i];
                 bool last = Time.time >= p.until;
-                if (!last && (faker == null || Vector2.Distance(p.at, faker.GetTruePosition()) > MaxPlaceOffset)) continue;
+                if (!last && (faker.Gone() || Vector2.Distance(p.at, faker.TruePos()) > MaxPlaceOffset)) continue;
                 pending.RemoveAt(i);
                 ApplyPlace(p.victim, p.at, retry: true);
             }
@@ -254,8 +254,8 @@ namespace UnknownsCollection {
                     if (fakes.Count == 0 || Time.time < nextTick) return;
                     nextTick = Time.time + 0.25f;
                     foreach (var kv in fakes.ToArray()) {
-                        var victim = Helpers.playerById(kv.Key);
-                        if (kv.Value.body == null || Time.time >= kv.Value.expiresAt || !Alive(victim)) DestroyFake(kv.Key);
+                        var victim = UCFast.Player(kv.Key);
+                        if (kv.Value.body.Gone() || Time.time >= kv.Value.expiresAt || !Alive(victim)) DestroyFake(kv.Key);
                     }
                 } catch { }
             }
@@ -380,8 +380,8 @@ namespace UnknownsCollection {
         }
 
         private static bool CanFake() {
-            var lp = PlayerControl.LocalPlayer;
-            if (lp == null || lp.Data == null || lp.Data.IsDead || InMeeting() || usesLeft <= 0) return false;
+            var lp = UCFast.Me;
+            if (lp.Gone() || lp.Info().Gone() || lp.Info().IsDead || InMeeting() || usesLeft <= 0) return false;
             byte v = PlannedVictim();
             return v != byte.MaxValue && !fakes.ContainsKey(v);
         }
@@ -399,9 +399,9 @@ namespace UnknownsCollection {
                             fakeButton.Timer = fakeButton.MaxTimer;
                             selectedVictim = byte.MaxValue;     // the next fake starts from himself again
                         },
-                        () => IsLocalFaker() && PlayerControl.LocalPlayer.Data != null
-                              && !PlayerControl.LocalPlayer.Data.IsDead && usesLeft > 0,
-                        () => PlayerControl.LocalPlayer.CanMove && CanFake(),
+                        () => IsLocalFaker() && UCFast.Me.Info().Exists()
+                              && !UCFast.Me.Info().IsDead && usesLeft > 0,
+                        () => UCFast.Me.CanMove && CanFake(),
                         // The cooldown starts over when the meeting ends.
                         () => { if (fakeButton != null) fakeButton.Timer = fakeButton.MaxTimer; },
                         sprite,
@@ -413,9 +413,9 @@ namespace UnknownsCollection {
                     // Second button (H): who is the victim? Its label shows the picked player's name.
                     pickButton = new CustomButton(
                         () => CyclePick(),
-                        () => IsLocalFaker() && PlayerControl.LocalPlayer.Data != null
-                              && !PlayerControl.LocalPlayer.Data.IsDead && usesLeft > 0,
-                        () => PlayerControl.LocalPlayer.CanMove && !InMeeting(),
+                        () => IsLocalFaker() && UCFast.Me.Info().Exists()
+                              && !UCFast.Me.Info().IsDead && usesLeft > 0,
+                        () => UCFast.Me.CanMove && !InMeeting(),
                         () => { },
                         UCAssets.FakerSwapIcon ?? sprite,      // own icon: "switch the victim", not the body
                         CustomButton.ButtonPositions.upperRowFarLeft,
@@ -439,12 +439,12 @@ namespace UnknownsCollection {
                     byte v = PlannedVictim();
                     string want;
                     if (v == byte.MaxValue) want = "-";
-                    else if (faker != null && v == faker.PlayerId) want = UCLocalization.Tr("uc.ui.faker.button_self");
+                    else if (faker.Exists() && v == faker.PlayerId) want = UCLocalization.Tr("uc.ui.faker.button_self");
                     else {
-                        var vp = Helpers.playerById(v);
-                        string nm = vp?.Data?.PlayerName ?? "?";
+                        var vp = UCFast.Player(v);
+                        string nm = vp?.Info()?.PlayerName ?? "?";
                         // The name in the victim's own colour: the left button reads as "who", not as a second action.
-                        int ci = vp?.Data?.DefaultOutfit != null ? vp.Data.DefaultOutfit.ColorId : -1;
+                        int ci = vp?.Info()?.DefaultOutfit != null ? vp.Info().DefaultOutfit.ColorId : -1;
                         want = ci >= 0 && ci < Palette.PlayerColors.Length ? Helpers.cs(Palette.PlayerColors[ci], nm) : nm;
                     }
                     if (want != lastLabel) { pickButton.buttonText = want; lastLabel = want; }
@@ -457,7 +457,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || faker == null || p == null || p != faker || __result == null) return;
+                    if (!active || faker.Gone() || p.Gone() || !UCFast.Same(p, faker) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++)
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) { __result[i] = FakerInfo(); replaced = true; }

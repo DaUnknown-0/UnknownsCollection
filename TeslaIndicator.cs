@@ -34,7 +34,7 @@ namespace UnknownsCollection {
         private static SpriteRenderer[] iconParts; // small procedural lightning-bolt glyph
 
         private static void Ensure() {
-            if (text != null) return;
+            if (text.Exists()) return;
             var hud = HudManager.Instance;
             if (hud == null) return;
             var go = new GameObject("TeslaChargeIndicator");
@@ -72,8 +72,8 @@ namespace UnknownsCollection {
         // full time remaining, 0 at imminent death - only meaningful while danger is true.
         public static void Show(bool isPlus, bool danger, bool grace, float countdownFrac) {
             Ensure();
-            if (text == null) return;
-            text.gameObject.SetActive(true);
+            if (text.Gone()) return;
+            text.Show(true);
             string pole = isPlus ? "+" : "-";
             Color c;
             string label;
@@ -94,11 +94,11 @@ namespace UnknownsCollection {
             text.text = label;
             if (iconParts != null)
                 for (int i = 0; i < iconParts.Length; i++)
-                    if (iconParts[i] != null) iconParts[i].color = c;
+                    if (iconParts[i].Exists()) iconParts[i].SetTint(c);
         }
 
         public static void Hide() {
-            if (text != null && text.gameObject.activeSelf) text.gameObject.SetActive(false);
+            if (text.Exists() && text.IsOn()) text.Show(false);
         }
 
         // ---- Tesla's own (non-authoritative) pair-status readout ----
@@ -106,7 +106,7 @@ namespace UnknownsCollection {
         private static TMPro.TextMeshPro selfText;
 
         private static void EnsureSelf() {
-            if (selfText != null) return;
+            if (selfText.Exists()) return;
             var hud = HudManager.Instance;
             if (hud == null) return;
             var go = new GameObject("TeslaSelfStatus");
@@ -121,14 +121,14 @@ namespace UnknownsCollection {
 
         public static void ShowSelfStatus(bool close) {
             EnsureSelf();
-            if (selfText == null) return;
-            selfText.gameObject.SetActive(true);
+            if (selfText.Gone()) return;
+            selfText.Show(true);
             selfText.color = close ? new Color(1f, 0.55f, 0.3f, 1f) : new Color(0.7f, 0.7f, 0.7f, 1f);
             selfText.text = close ? UCLocalization.Tr("uc.ui.tesla.self_status_closing") : UCLocalization.Tr("uc.ui.tesla.self_status_separated");
         }
 
         public static void HideSelfStatus() {
-            if (selfText != null && selfText.gameObject.activeSelf) selfText.gameObject.SetActive(false);
+            if (selfText.Exists() && selfText.IsOn()) selfText.Show(false);
         }
     }
 }

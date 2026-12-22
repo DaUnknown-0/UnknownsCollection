@@ -46,7 +46,7 @@ namespace UnknownsCollection {
         public static void Init() { }
 
         public int id;
-        public Vector2 pos;
+        public UnityEngine.Vector2 pos;
         public GameObject obj;
         public SpriteRenderer sr;
         public bool armed;
@@ -86,7 +86,7 @@ namespace UnknownsCollection {
         //      switch) and any future map without touching this code again.
         public static bool CanPlaceHere() {
             try {
-                var room = HudManager.Instance?.roomTracker?.LastRoom?.RoomId;
+                var room = UCFast.Hud?.roomTracker?.LastRoom?.RoomId;
                 if (room != null) {
                     switch (room.Value) {
                         case SystemTypes.Reactor:     // reactor / meltdown
@@ -97,7 +97,7 @@ namespace UnknownsCollection {
                             return false;
                     }
                 }
-                return !NearCriticalSpot(PlayerControl.LocalPlayer.GetTruePosition(), 4.5f);
+                return !NearCriticalSpot(UCFast.Me.TruePos(), 4.5f);
             } catch { return true; }
         }
 
@@ -106,25 +106,25 @@ namespace UnknownsCollection {
         // task-console scan - stale cross-map caches held destroyed objects).
         private static readonly List<Vector2> criticalSpots = new List<Vector2>();
         private static ShipStatus criticalSpotsShip;
-        public static bool NearCriticalSpot(Vector2 pos, float dist) {
+        public static bool NearCriticalSpot(UnityEngine.Vector2 pos, float dist) {
             try {
-                var ship = ShipStatus.Instance;
-                if (ship == null) return false;
-                if (criticalSpotsShip != ship) {
+                var ship = UCFast.Ship;
+                if (ship.Gone()) return false;
+                if (!UCFast.Same(criticalSpotsShip, ship)) {
                     criticalSpotsShip = ship;
                     criticalSpots.Clear();
                     foreach (var c in UnityEngine.Object.FindObjectsOfType<Console>()) {
-                        if (c == null || c.TaskTypes == null) continue;
+                        if (c.Gone() || c.TaskTypes == null) continue;
                         foreach (var tt in c.TaskTypes) {
                             if (tt == TaskTypes.ResetReactor || tt == TaskTypes.ResetSeismic
                                 || tt == TaskTypes.StopCharles) {
-                                criticalSpots.Add(c.transform.position);
+                                criticalSpots.Add(c.WorldPos());
                                 break;
                             }
                         }
                     }
-                    if (ship.EmergencyButton != null)
-                        criticalSpots.Add(ship.EmergencyButton.transform.position);
+                    if (ship.EmergencyButton.Exists())
+                        criticalSpots.Add(ship.EmergencyButton.WorldPos());
                 }
                 foreach (var spot in criticalSpots)
                     if (Vector2.Distance(pos, spot) < dist) return true;
@@ -182,11 +182,11 @@ namespace UnknownsCollection {
         // Runs for every visible trap every frame regardless of whether the LOCAL player could trigger
         // it (called unconditionally from Update(), before the trigger-only early returns).
         public void AnimateVisual() {
-            if (obj == null || sr == null) return;
+            if (obj.Gone() || sr.Gone()) return;
             float age = Time.time - placedAt;
             float grow = Mathf.Clamp01(age / GrowInTime);
             grow = grow * grow * (3f - 2f * grow); // smoothstep
-            obj.transform.localScale = Vector3.one * Mathf.Lerp(0.5f, 1f, grow);
+            obj.SetLocalScale(Vector3.one * Mathf.Lerp(0.5f, 1f, grow));
 
             float alpha;
             if (!armed) {
@@ -195,8 +195,8 @@ namespace UnknownsCollection {
             } else {
                 alpha = grow * SteadyAlpha;
             }
-            var c = sr.color;
-            sr.color = new Color(c.r, c.g, c.b, alpha);
+            var c = sr.Tint();
+            sr.SetTint(new Color(c.r, c.g, c.b, alpha));
         }
 
         // The local client sees traps if it is the Saboteur, or an Impostor while the option is on.
@@ -259,7 +259,7 @@ namespace UnknownsCollection {
                 if (hud != null)
                     hud.StartCoroutine(Effects.Lerp(dur, new Action<float>((p) => {
                         if (p == 1f) {
-                            if (player != null) player.moveable = true;
+                            if (player.Exists()) player.moveable = true;
                             activeStuns.Remove(playerId);
                             // Release cue ONLY for the Saboteur (violet snap + flash). The victim gets no
                             // release effect: a real Trapper trap simply frees you when it expires, so a
@@ -270,7 +270,7 @@ namespace UnknownsCollection {
                                     SpawnReleaseFlash(t.pos);
                                 } catch { }
                             }
-                            if (t.obj != null) UnityEngine.Object.Destroy(t.obj); // remove AFTER the stun
+                            if (t.obj.Exists()) UnityEngine.Object.Destroy(t.obj); // remove AFTER the stun
                         }
                     })));
                 else { player.moveable = true; activeStuns.Remove(playerId); if (t.obj != null) UnityEngine.Object.Destroy(t.obj); }
@@ -295,9 +295,9 @@ namespace UnknownsCollection {
 
                 transientEffects.Add(go);
                 hud.StartCoroutine(Effects.Lerp(0.3f, new Action<float>((p) => {
-                    if (go == null) return;
-                    go.transform.localScale = Vector3.one * Mathf.Lerp(0.5f, 1.4f, p);
-                    sr.color = new Color(FallbackTint.r, FallbackTint.g, FallbackTint.b, 0.9f * (1f - p));
+                    if (go.Gone()) return;
+                    go.SetLocalScale(Vector3.one * Mathf.Lerp(0.5f, 1.4f, p));
+                    sr.SetTint(new Color(FallbackTint.r, FallbackTint.g, FallbackTint.b, 0.9f * (1f - p)));
                     if (p >= 1f) {
                         transientEffects.Remove(go);
                         UnityEngine.Object.Destroy(go);
@@ -312,19 +312,19 @@ namespace UnknownsCollection {
         // against armed traps and broadcast a trigger on contact.
         public static void Update() {
             if (!Saboteur.active || traps.Count == 0) return;
-            if (MeetingHud.Instance != null || ExileController.Instance != null) return;
+            if (UCFast.InMeeting) return;
 
             // Visual animation runs for anyone who can currently see a trap, independent of whether the
             // local player could ever trigger it (e.g. the Saboteur is always immune but still watches
             // their own placed traps arm).
             foreach (var t in traps) t.AnimateVisual();
 
-            var me = PlayerControl.LocalPlayer;
-            if (me == null || me.Data == null || me.Data.IsDead || !me.CanMove || me.inVent) return;
+            var me = UCFast.Me;
+            if (me.Gone() || me.Info().Gone() || me.Info().IsDead || !me.CanMove || me.inVent) return;
             if (Saboteur.IsLocalSaboteur()) return; // the saboteur is immune to triggering, not to viewing
 
             // Other impostors are immune unless the option says otherwise.
-            bool meImpostor = me.Data.Role != null && me.Data.Role.IsImpostor;
+            bool meImpostor = me.Info().Role.Exists() && me.Info().Role.IsImpostor;
             if (meImpostor && (Saboteur.TrapsHitImpostors == null || !Saboteur.TrapsHitImpostors.getBool())) return;
 
             // Traps are inert below the minimum alive-player count.
@@ -332,10 +332,10 @@ namespace UnknownsCollection {
 
             float ud = 0.55f;
             var ss = MapUtilities.CachedShipStatus;
-            if (ss != null && ss.AllVents != null && ss.AllVents.Length > 0 && ss.AllVents[0] != null)
+            if (ss.Exists() && ss.AllVents != null && ss.AllVents.Length > 0 && ss.AllVents[0].Exists())
                 ud = ss.AllVents[0].UsableDistance / 2f;
 
-            Vector2 here = me.GetTruePosition();
+            Vector2 here = me.TruePos();
             foreach (var t in traps) {
                 if (!t.armed || t.stunned.Contains(me.PlayerId)) continue;
                 if (Vector2.Distance(here, t.pos) <= ud) {
@@ -375,13 +375,13 @@ namespace UnknownsCollection {
         private static float Ratio() =>
             Saboteur.LimpSpeedMultiplier != null ? Saboteur.LimpSpeedMultiplier.getFloat() : 0.5f;
 
-        private static bool IsAlive(PlayerControl p) => p != null && p.Data != null && !p.Data.IsDead;
+        private static bool IsAlive(PlayerControl p) => p.Exists() && p.Info().Exists() && !p.Info().IsDead;
 
         private static bool ShouldLimp(byte id) {
             if (Saboteur.TrappedLimp != null && Saboteur.TrappedLimp.getBool()
                 && limpUntil.TryGetValue(id, out float until) && Time.time < until) return true;
             if (Saboteur.SelfLimp != null && Saboteur.SelfLimp.getBool() && selfLimping
-                && Saboteur.saboteur != null && Saboteur.saboteur.PlayerId == id) return true;
+                && Saboteur.saboteur.Exists() && Saboteur.saboteur.PlayerId == id) return true;
             return false;
         }
 
@@ -389,10 +389,10 @@ namespace UnknownsCollection {
         static class PlayerPhysicsPatch {
             public static void Postfix(PlayerPhysics __instance) {
                 try {
-                    if (!__instance.AmOwner || __instance.myPlayer == null) return;
-                    if (GameData.Instance != null && IsAlive(__instance.myPlayer) && __instance.myPlayer.CanMove
+                    if ((limpUntil.Count == 0 && !selfLimping) || !__instance.Mine() || __instance.myPlayer.Gone()) return;
+                    if (GameData.Instance.Exists() && IsAlive(__instance.myPlayer) && __instance.myPlayer.CanMove
                         && ShouldLimp(__instance.myPlayer.PlayerId))
-                        __instance.body.velocity *= Ratio();
+                        __instance.body.ScaleVelocity(Ratio());
                 } catch { }
             }
         }
@@ -401,10 +401,10 @@ namespace UnknownsCollection {
         static class NetTransformPatch {
             public static void Postfix(CustomNetworkTransform __instance) {
                 try {
-                    if (__instance.AmOwner || __instance.myPlayer == null) return;
-                    if (GameData.Instance != null && IsAlive(__instance.myPlayer) && __instance.myPlayer.CanMove
+                    if ((limpUntil.Count == 0 && !selfLimping) || __instance.Mine() || __instance.myPlayer.Gone()) return;
+                    if (GameData.Instance.Exists() && IsAlive(__instance.myPlayer) && __instance.myPlayer.CanMove
                         && ShouldLimp(__instance.myPlayer.PlayerId))
-                        __instance.body.velocity *= Ratio();
+                        __instance.body.ScaleVelocity(Ratio());
                 } catch { }
             }
         }

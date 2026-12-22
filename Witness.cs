@@ -39,7 +39,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Witness {
         // ---- Theme ----
-        public static readonly Color Color = new Color(0.85f, 0.75f, 0.45f); // parchment/amber (crew role tag)
+        public static readonly UnityEngine.Color Color = new Color(0.85f, 0.75f, 0.45f); // parchment/amber (crew role tag)
         private static readonly Color RedName = new Color(1f, 0.18f, 0.18f);
         private const float BaseSight = 5f; // world units that "factor 1.0" maps to
         private const float NameFadeSeconds = 0.4f; // red-name in/out transition length
@@ -110,13 +110,12 @@ namespace UnknownsCollection {
         // ====================================================================
         // Helpers
         // ====================================================================
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool InMeeting() => UCFast.InMeeting;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalWitness() =>
-            witness != null && PlayerControl.LocalPlayer != null && witness.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            UCFast.IsMe(witness);
         private static bool HasNote() => noteKillerId != byte.MaxValue;
         private static float Sight() => BaseSight * (SightFactor != null ? SightFactor.getFloat() : 1f);
 
@@ -462,19 +461,19 @@ namespace UnknownsCollection {
                     wasInMeeting = nowMeeting;
 
                     if (!IsLocalWitness() || !HasNote()) return;
-                    var killer = Helpers.playerById(noteKillerId);
-                    if (killer == null || killer.cosmetics?.nameText == null) return;
+                    var killer = UCFast.Player(noteKillerId);
+                    if (killer.Gone() || (killer.cosmetics?.nameText).Gone()) return;
 
                     if (redNameExpired) {
                         // Softly fade the tint back to white instead of an instant colour snap.
                         float tOut = Mathf.Clamp01((Time.time - redNameFadeStart) / NameFadeSeconds);
-                        killer.cosmetics.nameText.color = Color.Lerp(RedName, Color.white, tOut);
+                        killer.cosmetics.nameText.color = Rgba.Lerp(RedName, Rgba.white, tOut);
                         return;
                     }
                     if (InMeeting()) return;
                     // Softly fade the tint in from white instead of an instant colour snap.
                     float tIn = Mathf.Clamp01((Time.time - redNameApplyStart) / NameFadeSeconds);
-                    killer.cosmetics.nameText.color = Color.Lerp(Color.white, RedName, tIn);
+                    killer.cosmetics.nameText.color = Rgba.Lerp(Rgba.white, RedName, tIn);
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Witness] HudUpdate failed: {e}");
                 }
@@ -485,12 +484,12 @@ namespace UnknownsCollection {
         static class MeetingUpdatePatch {
             public static void Postfix(MeetingHud __instance) {
                 try {
-                    if (!IsLocalWitness() || !HasNote() || redNameExpired || __instance == null) return;
+                    if (!IsLocalWitness() || !HasNote() || redNameExpired || __instance.Gone()) return;
                     // Same fade-in curve as the in-game HUD tint, applied to the meeting overlay's name.
                     float t = Mathf.Clamp01((Time.time - redNameApplyStart) / NameFadeSeconds);
-                    Color tint = Color.Lerp(Color.white, RedName, t);
+                    Color tint = Rgba.Lerp(Rgba.white, RedName, t);
                     foreach (var pva in __instance.playerStates) {
-                        if (pva == null || pva.NameText == null) continue;
+                        if (pva.Gone() || pva.NameText.Gone()) continue;
                         if ((byte)pva.TargetPlayerId == noteKillerId) pva.NameText.color = tint;
                     }
                 } catch (Exception e) {
@@ -506,7 +505,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || witness == null || p == null || p != witness || __result == null) return;
+                    if (!active || witness.Gone() || p.Gone() || !UCFast.Same(p, witness) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) {

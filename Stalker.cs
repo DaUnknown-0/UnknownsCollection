@@ -83,7 +83,7 @@ namespace UnknownsCollection {
         // ---- Theme ----
         // Night indigo: darker and greyer than the Poltergeist's spectral violet and the Copycat's
         // pink-purple, so the three never read as the same tag at name size.
-        public static readonly Color Color = new Color(0.40f, 0.38f, 0.65f);
+        public static readonly UnityEngine.Color Color = new Color(0.40f, 0.38f, 0.65f);
 
         // ---- Options (IDs 1640-1649) ----
         public static CustomOption SpawnRate;
@@ -186,19 +186,17 @@ namespace UnknownsCollection {
         }
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool InMeeting() => UCFast.InMeeting;
         public static bool IsLocalStalker() =>
-            active && stalker != null && PlayerControl.LocalPlayer != null
-            && stalker.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(stalker);
         private static bool IsLocalTarget() =>
-            active && targetId != byte.MaxValue && PlayerControl.LocalPlayer != null
-            && PlayerControl.LocalPlayer.PlayerId == targetId;
-        private static PlayerControl Target() => targetId == byte.MaxValue ? null : Helpers.playerById(targetId);
+            active && targetId != byte.MaxValue && UCFast.Me.Exists()
+            && UCFast.Me.PlayerId == targetId;
+        private static PlayerControl Target() => targetId == byte.MaxValue ? null : UCFast.Player(targetId);
         private static float NeedSeconds() => StalkTime?.getFloat() ?? 90f;
         private static float Reach() => ConeReach?.getFloat() ?? 1.75f;
         private static float Width() => Mathf.Clamp(ConeWidth?.getFloat() ?? 0.2f, 0.1f, 1f);
@@ -209,7 +207,7 @@ namespace UnknownsCollection {
         private static float CrewRadius() {
             try {
                 var ship = MapUtilities.CachedShipStatus;
-                if (ship == null) return 0f;
+                if (ship.Gone()) return 0f;
                 return ShipStatusPatch.GetNeutralLightRadius(ship, false);
             } catch { return 0f; }
         }
@@ -218,7 +216,7 @@ namespace UnknownsCollection {
         // fixed crew radius instead of the role's own sight.)
         private static bool CrewCanSee(PlayerControl viewer, Vector2 at, float crewRadius) {
             if (!IsAlive(viewer) || viewer.inVent) return false;
-            Vector2 from = viewer.GetTruePosition();
+            Vector2 from = viewer.TruePos();
             Vector2 dir = at - from;
             float mag = dir.magnitude;
             if (mag > crewRadius) return false;
@@ -358,7 +356,7 @@ namespace UnknownsCollection {
             var t = Target();
             if (IsLocalStalker() && t != null && t.Data != null) {
                 try {
-                    var hud = FastDestroyableSingleton<HudManager>.Instance;
+                    var hud = UCFast.Hud;   // may run without a HUD (Instance would build an empty one)
                     if (hud != null && hud.Chat != null)
                         hud.Chat.AddChat(PlayerControl.LocalPlayer,
                             UCLocalization.Tr("uc.ui.stalker.target_assigned", t.Data.PlayerName));
@@ -507,8 +505,8 @@ namespace UnknownsCollection {
                     strikeButton = new TheOtherRoles.Objects.CustomButton(
                         OnStrikeClick,
                         () => IsLocalStalker()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => complete && strikeTarget != null && PlayerControl.LocalPlayer.CanMove,
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => complete && strikeTarget.Exists() && UCFast.Me.CanMove,
                         () => { if (strikeButton != null && complete) strikeButton.Timer = strikeButton.MaxTimer; },
                         sprite,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.lowerRowRight,
@@ -592,8 +590,8 @@ namespace UnknownsCollection {
             float crewRadius = CrewRadius();
             if (crewRadius <= 0f) return;
 
-            Vector2 me = stalker.GetTruePosition();
-            Vector2 them = target.GetTruePosition();
+            Vector2 me = stalker.TruePos();
+            Vector2 them = target.TruePos();
             Vector2 toTarget = them - me;
             float dist = toTarget.magnitude;
 
@@ -609,8 +607,8 @@ namespace UnknownsCollection {
             if (!inConeNow) return;
 
             // 2. nobody (target included) could see the Stalker with standard crew vision
-            foreach (var p in PlayerControl.AllPlayerControls) {
-                if (p == null || p.PlayerId == stalkerPlayerId) continue;
+            foreach (var p in UCFast.Players) {
+                if (p.Gone() || p.PlayerId == stalkerPlayerId) continue;
                 if (CrewCanSee(p, me, crewRadius)) { seenNow = true; break; }
             }
             if (seenNow) return;
@@ -649,34 +647,35 @@ namespace UnknownsCollection {
         // whatever SetFlashlightInputMethod chose); fall back to the sprite's facing.
         private static Vector2 ConeDirection() {
             try {
-                if (coneLight != null) {
+                if (coneLight.Exists()) {
                     Vector2 d = coneLight.lastFlashlightDirection;
                     if (d.sqrMagnitude > 0.0001f) return d.normalized;
                 }
             } catch { }
             try {
-                bool flipped = PlayerControl.LocalPlayer.cosmetics.currentBodySprite.BodySprite.flipX;
+                bool flipped = UCFast.Me.cosmetics.currentBodySprite.BodySprite.flipX;
                 return flipped ? Vector2.left : Vector2.right;
             } catch { return Vector2.right; }
         }
 
+        private static readonly List<PlayerControl> untargetable = new List<PlayerControl>();
         private static void StrikeTargetTick() {
             strikeTarget = null;
             if (!complete || InMeeting() || !IsAlive(stalker)) return;
             var target = Target();
             if (!IsAlive(target)) return;
             // TOR's kill-range/line-of-sight probe, restricted to the one legal victim.
-            var untargetable = PlayerControl.AllPlayerControls.ToArray()
-                .Where(p => p != null && p.PlayerId != targetId).ToList();
+            untargetable.Clear();
+            foreach (var p in UCFast.Players) if (p.Exists() && p.PlayerId != targetId) untargetable.Add(p);
             strikeTarget = PlayerControlFixedUpdatePatch.setTarget(false, false, untargetable);
-            if (strikeTarget != null) PlayerControlFixedUpdatePatch.setPlayerOutline(strikeTarget, Color);
+            if (strikeTarget.Exists()) PlayerControlFixedUpdatePatch.setPlayerOutline(strikeTarget, Color);
         }
 
         private static void ButtonLabelTick() {
             if (strikeButton == null || !UCLabelThrottle.Due("stalker.button")) return;
             if (complete) {
                 strikeButton.buttonText = UCLocalization.Tr("uc.ui.stalker.button_strike");
-                if (strikeButton.actionButtonRenderer != null) strikeButton.actionButtonRenderer.color = Palette.EnabledColor;
+                if (strikeButton.actionButtonRenderer.Exists()) strikeButton.actionButtonRenderer.SetTint(Palette.EnabledColor);
                 return;
             }
             int pct = Percent();
@@ -684,12 +683,11 @@ namespace UnknownsCollection {
                        : inConeNow ? "uc.ui.stalker.button_locked"
                        : "uc.ui.stalker.button_stalk";
             strikeButton.buttonText = UCLocalization.Tr(key, pct);
-            if (strikeButton.actionButtonRenderer != null) {
+            if (strikeButton.actionButtonRenderer.Exists()) {
                 // Grammar of the tint: indigo = the clock runs, warm = somebody could see you.
-                strikeButton.actionButtonRenderer.color =
-                    seenNow ? new Color(1f, 0.55f, 0.35f)
+                strikeButton.actionButtonRenderer.SetTint(seenNow ? new Color(1f, 0.55f, 0.35f)
                     : inConeNow ? Color
-                    : Palette.EnabledColor;
+                    : Palette.EnabledColor);
             }
         }
 
@@ -699,11 +697,11 @@ namespace UnknownsCollection {
             try {
                 if (!IsLocalStalker()) return;
                 var t = Target();
-                if (t?.cosmetics?.nameText != null) t.cosmetics.nameText.color = Color;
-                var meeting = MeetingHud.Instance;
+                if ((t?.cosmetics?.nameText).Exists()) t.cosmetics.nameText.color = Color;
+                var meeting = UCFast.Meeting;
                 if (meeting?.playerStates == null) return;
                 foreach (var ps in meeting.playerStates) {
-                    if (ps == null || ps.NameText == null) continue;
+                    if (ps.Gone() || ps.NameText.Gone()) continue;
                     if (ps.TargetPlayerId == targetId) ps.NameText.color = Color;
                 }
             } catch { }
@@ -717,8 +715,8 @@ namespace UnknownsCollection {
             try {
                 if (!active || complete) return false;
                 if (!IsLocalStalker()) return false;
-                var me = PlayerControl.LocalPlayer;
-                if (me == null || me.Data == null || me.Data.IsDead || me.Data.Disconnected) return false;
+                var me = UCFast.Me;
+                if (me.Gone() || me.Info().Gone() || me.Info().IsDead || me.Info().Disconnected) return false;
                 if (InMeeting()) return false;
                 if (Werewolf.WolfDarkActive()) return false;   // the night regime owns every torch
                 return true;
@@ -733,17 +731,17 @@ namespace UnknownsCollection {
             bool want = LocalWantsCone();
             if (!want) { ForceConeOff(); return; }
             try {
-                var me = PlayerControl.LocalPlayer;
-                if (me == null || me.lightSource == null || me.TargetFlashlight == null) return;
-                if (coneLight == null) {
+                var me = UCFast.Me;
+                if (me.Gone() || me.lightSource.Gone() || me.TargetFlashlight.Gone()) return;
+                if (coneLight.Gone()) {
                     var src = me.lightSource;
                     var go = UnityEngine.Object.Instantiate(src.gameObject, src.transform.parent);
                     go.name = "StalkerConeLight";
-                    go.transform.localPosition = src.transform.localPosition;
+                    go.SetLocalPos(src.LocalPos());
                     go.transform.localRotation = src.transform.localRotation;
-                    go.transform.localScale = src.transform.localScale;
+                    go.SetLocalScale(src.LocalScale());
                     coneLight = go.GetComponent<LightSource>();
-                    if (coneLight == null) {
+                    if (coneLight.Gone()) {
                         UnityEngine.Object.Destroy(go);
                         if (!coneWarned) {
                             coneWarned = true;
@@ -770,7 +768,7 @@ namespace UnknownsCollection {
         }
 
         private static void ForceConeOff() {
-            if (coneLight == null) return;
+            if (coneLight.Gone()) return;
             try { UnityEngine.Object.Destroy(coneLight.gameObject); } catch { }
             coneLight = null;
         }
@@ -781,7 +779,7 @@ namespace UnknownsCollection {
         private static bool meterShownComplete;
 
         private static void EnsureMeter() {
-            if (meterText != null) return;
+            if (meterText.Exists()) return;
             var hud = HudManager.Instance;
             if (hud == null) return;
             var go = new GameObject("StalkerMeterText");
@@ -805,12 +803,12 @@ namespace UnknownsCollection {
         }
 
         private static void MeterTick() {
-            bool show = IsLocalTarget() && IsAlive(PlayerControl.LocalPlayer) && !InMeeting()
+            bool show = IsLocalTarget() && IsAlive(UCFast.Me) && !InMeeting()
                         && IsAlive(stalker) && meterRemaining >= 0 && MeterAllowedLocally();
             if (!show) { HideMeter(); return; }
             EnsureMeter();
-            if (meterText == null) return;
-            if (!meterText.gameObject.activeSelf) meterText.gameObject.SetActive(true);
+            if (meterText.Gone()) return;
+            if (!meterText.IsOn()) meterText.Show(true);
             if (complete) {
                 if (!meterShownComplete) {
                     meterShownComplete = true;
@@ -818,29 +816,29 @@ namespace UnknownsCollection {
                     meterText.color = new Color(1f, 0.45f, 0.35f);
                 }
                 // Pulse: the target should feel the knife.
-                meterText.transform.localScale = Vector3.one * (1f + 0.06f * Mathf.Sin(Time.time * 5f));
+                meterText.transform.SetLocalScale(Vector3.one * (1f + 0.06f * Mathf.Sin(Time.time * 5f)));
                 return;
             }
             if (meterShownRemaining != meterRemaining) {
                 meterShownRemaining = meterRemaining;
                 meterText.text = UCLocalization.Tr("uc.ui.stalker.meter", meterRemaining);
                 meterText.color = Color;
-                meterText.transform.localScale = Vector3.one;
+                meterText.transform.SetLocalScale(Vector3.one);
             }
         }
 
         private static void HideMeter() {
-            if (meterText != null && meterText.gameObject.activeSelf) meterText.gameObject.SetActive(false);
+            if (meterText.Exists() && meterText.IsOn()) meterText.Show(false);
         }
 
         // ---- The host watches the target's fate ----
         private static void HostFateTick() {
-            if (!active || stalker == null) return;
+            if (!active || stalker.Gone()) return;
             if (InMeeting()) return;   // an ejection lands only when the exile UI is gone
             var target = Target();
-            if (target == null || target.Data == null) return;
-            if (target.Data.Disconnected) return;   // replaced by HostPickTargetIfMissing
-            if (!target.Data.IsDead) return;
+            if (target.Gone() || target.Info().Gone()) return;
+            if (target.Info().Disconnected) return;   // replaced by HostPickTargetIfMissing
+            if (!target.Info().IsDead) return;
 
             if (complete) {
                 if (!IsAlive(stalker)) return;   // a dead Stalker does not win
@@ -859,7 +857,7 @@ namespace UnknownsCollection {
             // and with nobody left the role simply ends (mode 1).
             bool slotTaken = false;
             try {
-                slotTaken = Pursuer.pursuer != null && Pursuer.pursuer.Data != null && !Pursuer.pursuer.Data.IsDead
+                slotTaken = Pursuer.pursuer.Exists() && Pursuer.pursuer.Info().Exists() && !Pursuer.pursuer.Info().IsDead
                             && Pursuer.pursuer.PlayerId != stalker.PlayerId;
             } catch { }
             int mode = TargetDeath?.getSelection() ?? 0;
@@ -1013,7 +1011,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || stalker == null || p == null || p != stalker || __result == null) return;
+                    if (!active || stalker.Gone() || p.Gone() || !UCFast.Same(p, stalker) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) {

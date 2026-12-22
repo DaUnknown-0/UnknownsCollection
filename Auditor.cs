@@ -46,7 +46,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Auditor {
         // ---- Theme ----
-        public static readonly Color Color = Palette.ImpostorRed; // impostor role -> red role tag
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed; // impostor role -> red role tag
 
         // ---- Options (IDs 1600-1609, StealVisual 1599: 1610 belongs to Gambler) ----
         public static CustomOption SpawnRate;
@@ -173,15 +173,13 @@ namespace UnknownsCollection {
         // ====================================================================
         // Small helpers
         // ====================================================================
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
+        private static bool InMeeting() => UCFast.InMeeting;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalAuditor() =>
-            active && auditor != null && PlayerControl.LocalPlayer != null
-            && auditor.PlayerId == PlayerControl.LocalPlayer.PlayerId;
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+            active && UCFast.IsMe(auditor);
+        private static bool AmHost() => UCFast.AmHost;
 
         // The Spy sits on the Auditor's own impostor list and is the ONLY player there who finishes
         // real tasks - showing the completer's name would out them instantly. So the name is hidden
@@ -455,15 +453,15 @@ namespace UnknownsCollection {
 
         private static void RestorePartialTick() {
             if (partialSteps.Count == 0) return;
-            var me = PlayerControl.LocalPlayer;
-            if (me == null || me.myTasks == null) return;
+            var me = UCFast.Me;
+            if (me.Gone() || me.myTasks == null) return;
             // Wait until every remembered task sits on a NEW object (the reset has landed); give up
             // quietly after the same fallback time as the re-completion.
             bool rebuilt = true;
             foreach (var kv in partialSteps) {
                 bool found = false;
                 foreach (var t in me.myTasks)
-                    if (t != null && t.Id == kv.Key) { found = true; if (t.GetInstanceID() == kv.Value.oldObject) rebuilt = false; break; }
+                    if (t.Exists() && t.Id == kv.Key) { found = true; if (t.GetInstanceID() == kv.Value.oldObject) rebuilt = false; break; }
                 if (!found) rebuilt = false;
             }
             if (!rebuilt) {
@@ -472,8 +470,8 @@ namespace UnknownsCollection {
             }
             int restored = 0;
             foreach (var t in me.myTasks) {
-                var n = t != null ? t.TryCast<NormalPlayerTask>() : null;
-                if (n == null || n.IsComplete || !partialSteps.TryGetValue(n.Id, out var ps)) continue;
+                var n = t.Exists() ? t.TryCast<NormalPlayerTask>() : null;
+                if (n.Gone() || n.IsComplete || !partialSteps.TryGetValue(n.Id, out var ps)) continue;
                 try {
                     if (ps.data != null && n.Data != null && n.Data.Length == ps.data.Length)
                         for (int i = 0; i < ps.data.Length; i++) n.Data[i] = ps.data[i];
@@ -489,21 +487,21 @@ namespace UnknownsCollection {
         private static void RecompleteTick() {
             RestorePartialTick();
             if (recompleteIds.Count == 0) return;
-            var me = PlayerControl.LocalPlayer;
-            if (me == null || me.Data == null || me.Data.Tasks == null || me.myTasks == null) return;
+            var me = UCFast.Me;
+            if (me.Gone() || me.Info().Gone() || me.Info().Tasks == null || me.myTasks == null) return;
             bool resetLanded = true, objectsReady = true;
             foreach (uint id in recompleteIds) {
-                var info = me.Data.FindTaskById(id);
+                var info = me.Info().FindTaskById(id);
                 if (info == null || info.Complete) resetLanded = false;
                 bool hasObject = false;
-                foreach (var t in me.myTasks) if (t != null && t.Id == id) { hasObject = true; break; }
+                foreach (var t in me.myTasks) if (t.Exists() && t.Id == id) { hasObject = true; break; }
                 if (!hasObject) objectsReady = false;
             }
             bool late = Time.time - recompleteSince >= RecompleteFallback;
             if (!(resetLanded && objectsReady) && !late) return;
             int done = 0;
             foreach (uint id in recompleteIds) {
-                var info = me.Data.FindTaskById(id);
+                var info = me.Info().FindTaskById(id);
                 if (info == null || info.Complete) continue;     // still/already complete: nothing to redo
                 try { me.RpcCompleteTask(id); done++; } catch { }
             }
@@ -627,7 +625,7 @@ namespace UnknownsCollection {
         // (comms detection, the fix prompt) reads them out of myTasks.
         private static void ClearLocalTaskObjects(PlayerControl player) {
             try {
-                if (player == null || player.myTasks == null) return;
+                if (player.Gone() || player.myTasks == null) return;
                 for (int i = player.myTasks.Count - 1; i >= 0; i--) {
                     var t = player.myTasks[i];
                     if (t == null || t.TryCast<NormalPlayerTask>() == null) continue;
@@ -646,12 +644,12 @@ namespace UnknownsCollection {
         // synthetic ids gets dropped here. Sabotage tasks are untouched (see above).
         private static void PruneForeignTasks() {
             try {
-                var me = PlayerControl.LocalPlayer;
-                if (me == null || me.myTasks == null) return;
+                var me = UCFast.Me;
+                if (me.Gone() || me.myTasks == null) return;
                 for (int i = me.myTasks.Count - 1; i >= 0; i--) {
                     var t = me.myTasks[i];
-                    if (t == null || t.Id >= SyntheticIdBase) continue;
-                    if (t.TryCast<NormalPlayerTask>() == null) continue;
+                    if (t.Gone() || t.Id >= SyntheticIdBase) continue;
+                    if (t.TryCast<NormalPlayerTask>().Gone()) continue;
                     // A Colorblind Auditor keeps his cure (Fable review 2026-10-04: no candidate lock,
                     // the scan task simply survives the pruning while he is still uncured).
                     if (t.TaskType == TaskTypes.SubmitScan && Colorblind.IsLocalCarrier() && !Colorblind.cured) continue;
@@ -808,10 +806,10 @@ namespace UnknownsCollection {
             try {
                 if (!IsLocalAuditor()) return;
                 var mg = Minigame.Instance;
-                bool hasOpen = mg != null && mg.MyNormTask != null;
+                bool hasOpen = mg.Exists() && mg.MyNormTask.Exists();
                 uint openId = hasOpen ? mg.MyNormTask.Id : 0;
                 foreach (var e in queue) {
-                    if (e.localTask == null) continue;
+                    if (e.localTask.Gone()) continue;
                     bool shouldLock = hasOpen && e.localTask.Id == openId;
                     if (shouldLock && !e.locked) SendLock(e.id, true);
                     else if (!shouldLock && e.locked && e.localTask.taskStep == 0) SendLock(e.id, false);
@@ -952,8 +950,8 @@ namespace UnknownsCollection {
             [HarmonyPriority(Priority.Low)]
             public static void Postfix(PlayerControl __instance, float __state) {
                 try {
-                    if (!active || auditor == null) return;
-                    if (!__instance.AmOwner || __instance.PlayerId != auditor.PlayerId) return;
+                    if (!active || auditor.Gone()) return;
+                    if (!__instance.Mine() || __instance.PlayerId != auditor.PlayerId) return;
                     float mult = CooldownMultiplier();
                     if (Mathf.Abs(mult - 1f) < 0.0001f) return;
                     float delta = __state - __instance.killTimer;
@@ -1031,7 +1029,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || auditor == null || p == null || p != auditor || __result == null) return;
+                    if (!active || auditor.Gone() || p.Gone() || !UCFast.Same(p, auditor) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) {

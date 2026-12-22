@@ -55,32 +55,32 @@ namespace UnknownsCollection {
         // ---- camera fit (see UCHelpMenu: the HUD renders through "UI Camera", not Camera.main) ----
         private static Camera fitCam;
         private static Camera FitCamera(int layer) {
-            if (fitCam != null && fitCam.isActiveAndEnabled && (fitCam.cullingMask & (1 << layer)) != 0)
+            if (fitCam.Exists() && fitCam.IsUp() && (fitCam.cullingMask & (1 << layer)) != 0)
                 return fitCam;
             fitCam = null;
             foreach (var c in Camera.allCameras)
-                if (c != null && c.gameObject.name == "UI Camera" && (c.cullingMask & (1 << layer)) != 0) { fitCam = c; break; }
-            if (fitCam == null)
+                if (c.Exists() && c.gameObject.name == "UI Camera" && (c.cullingMask & (1 << layer)) != 0) { fitCam = c; break; }
+            if (fitCam.Gone())
                 foreach (var c in Camera.allCameras)
-                    if (c != null && c != Camera.main && (c.cullingMask & (1 << layer)) != 0) { fitCam = c; break; }
-            if (fitCam == null) fitCam = Camera.main;
+                    if (c.Exists() && !UCFast.Same(c, Camera.main) && (c.cullingMask & (1 << layer)) != 0) { fitCam = c; break; }
+            if (fitCam.Gone()) fitCam = Camera.main;
             return fitCam;
         }
 
         private static void ApplyCameraFit(GameObject go) {
-            if (go == null) return;
+            if (go.Gone()) return;
             var cam = FitCamera(go.layer);
-            if (cam == null) return;
+            if (cam.Gone()) return;
             Vector3 bl = cam.ScreenToWorldPoint(new Vector3(0f, 0f, 10f));
             Vector3 tr = cam.ScreenToWorldPoint(new Vector3(Screen.width, Screen.height, 10f));
             float visW = Mathf.Abs(tr.x - bl.x), visH = Mathf.Abs(tr.y - bl.y);
             if (visW < 0.01f || visH < 0.01f) return;
             float scale = Mathf.Min(visH / (DesignOrtho * 2f), visW * 0.98f / PanelW);
-            float parentScale = go.transform.parent != null ? go.transform.parent.lossyScale.x : 1f;
+            float parentScale = go.transform.parent.Exists() ? go.transform.parent.lossyScale.x : 1f;
             if (parentScale < 0.0001f) parentScale = 1f;
-            go.transform.localScale = Vector3.one * (scale / parentScale);
-            var p = go.transform.position;
-            go.transform.position = new Vector3((bl.x + tr.x) / 2f, (bl.y + tr.y) / 2f, p.z);
+            go.SetLocalScale(Vector3.one * (scale / parentScale));
+            var p = go.WorldPos();
+            go.SetWorldPos(new Vector3((bl.x + tr.x) / 2f, (bl.y + tr.y) / 2f, p.z));
         }
 
         // ---- primitives ----
@@ -89,7 +89,7 @@ namespace UnknownsCollection {
             if (whiteSprite != null) return whiteSprite;
             var tex = new Texture2D(1, 1, TextureFormat.ARGB32, false);
             tex.SetPixel(0, 0, Color.white);
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave;
             whiteSprite = Sprite.Create(tex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
             whiteSprite.hideFlags |= HideFlags.HideAndDontSave;
@@ -143,7 +143,7 @@ namespace UnknownsCollection {
 
         // ---- open / close ----
         public static void Close() {
-            try { if (panel != null) UnityEngine.Object.Destroy(panel); } catch { }
+            try { if (panel.Exists()) UnityEngine.Object.Destroy(panel); } catch { }
             panel = null;
             hits.Clear();
         }
@@ -362,14 +362,14 @@ namespace UnknownsCollection {
         private static void UpdateStrip() {
             try {
                 if (!Gambler.IsLocalGambler()) {
-                    if (strip != null) { UnityEngine.Object.Destroy(strip.gameObject); strip = null; ResetStripCache(); }
+                    if (strip.Exists()) { UnityEngine.Object.Destroy(strip.gameObject); strip = null; ResetStripCache(); }
                     return;
                 }
-                var hud = HudManager.Instance;
-                if (hud == null) return;
-                if (strip == null) {
+                var hud = UCFast.Hud;
+                if (hud.Gone()) return;
+                if (strip.Gone()) {
                     strip = NewText(hud.transform, "", 1.1f, Color.white);
-                    strip.transform.localPosition = new Vector3(-3.6f, 2.05f, -20f);
+                    strip.transform.SetLocalPos(new Vector3(-3.6f, 2.05f, -20f));
                     stripDirty = true; // freshly (re)created label starts empty regardless of the cache
                 }
 
@@ -390,7 +390,7 @@ namespace UnknownsCollection {
                     var def = Gambler.Def(b.Kind);
                     if (def == null) continue;
                     string target = b.Target == byte.MaxValue
-                        ? "" : " " + (Helpers.playerById(b.Target)?.Data?.PlayerName ?? "?");
+                        ? "" : " " + (UCFast.Player(b.Target)?.Info()?.PlayerName ?? "?");
                     stripSb.Append(UCLocalization.Tr("uc.gambler.ui.open_row", BetLabel(def) + target))
                            .Append('\n');
                 }
@@ -415,7 +415,7 @@ namespace UnknownsCollection {
                     betButton = new TheOtherRoles.Objects.CustomButton(
                         () => Toggle(),
                         () => Gambler.IsLocalGambler()
-                              && PlayerControl.LocalPlayer?.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
+                              && (UCFast.Me?.Info()).Exists() && !UCFast.Me.Info().IsDead,
                         () => Gambler.CanPlaceBet(),
                         () => { Close(); },
                         UCAssets.GamblerIcon,
@@ -437,11 +437,11 @@ namespace UnknownsCollection {
             public static void Postfix() {
                 try {
                     if (!Gambler.active) {
-                        if (panel != null) Close();
+                        if (panel.Exists()) Close();
                         // The strip hangs on the HudManager and was only torn down inside UpdateStrip,
                         // which this early return skipped: after a mid-round withdrawal (Sidekick,
                         // Role Control) the open bets stayed on screen.
-                        if (strip != null) { try { UnityEngine.Object.Destroy(strip.gameObject); } catch { } strip = null; ResetStripCache(); }
+                        if (strip.Exists()) { try { UnityEngine.Object.Destroy(strip.gameObject); } catch { } strip = null; ResetStripCache(); }
                         return;
                     }
                     UpdateStrip();
@@ -454,33 +454,33 @@ namespace UnknownsCollection {
                     }
 
                     // The picker has no business being open during a meeting or after death.
-                    if (panel != null &&
-                        (MeetingHud.Instance != null || ExileController.Instance != null
+                    if (panel.Exists() &&
+                        (UCFast.InMeeting
                          || !Gambler.IsLocalGambler()
-                         || PlayerControl.LocalPlayer?.Data == null || PlayerControl.LocalPlayer.Data.IsDead)) {
+                         || (UCFast.Me?.Info()).Gone() || UCFast.Me.Info().IsDead)) {
                         Close();
                         return;
                     }
-                    if (panel == null) return;
+                    if (panel.Gone()) return;
 
                     ApplyCameraFit(panel);
 
                     var cam = FitCamera(panel.layer);
-                    if (cam == null) return;
+                    if (cam.Gone()) return;
                     Vector3 world = cam.ScreenToWorldPoint(Input.mousePosition);
                     Vector3 local = panel.transform.InverseTransformPoint(world);
 
                     foreach (var h in hits) {
-                        if (h?.hover == null || h.anchor == null) continue;
-                        bool over = Mathf.Abs(local.x - h.anchor.localPosition.x) < h.w / 2f
-                                    && Mathf.Abs(local.y - h.anchor.localPosition.y) < h.h / 2f;
-                        h.hover.color = new Color(1f, 1f, 1f, over ? 0.10f : 0f);
+                        if ((h?.hover).Gone() || h.anchor.Gone()) continue;
+                        bool over = Mathf.Abs(local.x - h.anchor.LocalPos().x) < h.w / 2f
+                                    && Mathf.Abs(local.y - h.anchor.LocalPos().y) < h.h / 2f;
+                        h.hover.SetTint(new Color(1f, 1f, 1f, over ? 0.10f : 0f));
                     }
 
                     if (!Input.GetMouseButtonDown(0)) return;
                     foreach (var h in new List<HitBox>(hits)) {
-                        if (h?.anchor == null) continue;
-                        Vector3 c = h.anchor.localPosition;
+                        if ((h?.anchor).Gone()) continue;
+                        Vector3 c = h.anchor.LocalPos();
                         if (Mathf.Abs(local.x - c.x) < h.w / 2f && Mathf.Abs(local.y - c.y) < h.h / 2f) {
                             h.onClick?.Invoke();
                             return;

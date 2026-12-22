@@ -67,7 +67,7 @@ namespace UnknownsCollection {
         // ====================================================================
         // Public entry
         // ====================================================================
-        public static void Open(Vector2 consolePos) {
+        public static void Open(UnityEngine.Vector2 consolePos) {
             try {
                 var me = PlayerControl.LocalPlayer;
                 if (me == null) return;
@@ -89,7 +89,7 @@ namespace UnknownsCollection {
 
         public static void Close() {
             phase = Phase.Closed;
-            if (root != null) root.SetActive(false);
+            if (root.Exists()) root.Show(false);
         }
 
         // While the search/defuse minigame is up, the action input (a mouse click) would also hit the
@@ -118,11 +118,11 @@ namespace UnknownsCollection {
         public static void Update() {
             if (phase == Phase.Closed) return;
             try {
-                var me = PlayerControl.LocalPlayer;
+                var me = UCFast.Me;
                 // Abort if a meeting starts, the player dies, or walks away from the console.
-                if (me == null || me.Data == null || me.Data.IsDead
-                    || MeetingHud.Instance != null || ExileController.Instance != null
-                    || Vector2.Distance(me.GetTruePosition(), target) > Saboteur.ScanAbortDistance
+                if (me.Gone() || me.Info().Gone() || me.Info().IsDead
+                    || UCFast.InMeeting
+                    || Vector2.Distance(me.TruePos(), target) > Saboteur.ScanAbortDistance
                     || Input.GetKeyDown(KeyCode.Escape)) {
                     Close();
                     return;
@@ -136,10 +136,10 @@ namespace UnknownsCollection {
                 // Pop-in: ease the panel from 0.85 up to its full 1.0 scale over the first ~0.15s after
                 // Open(). Clamped/eased so it settles exactly at 1.0 and stays there for the rest of the
                 // session (cheap enough to just keep re-applying every frame).
-                if (root != null) {
+                if (root.Exists()) {
                     float pop = Mathf.Clamp01((Time.time - openedAt) / 0.15f);
                     pop = pop * pop * (3f - 2f * pop); // smoothstep
-                    root.transform.localScale = Vector3.one * Mathf.Lerp(0.85f, 1f, pop);
+                    root.SetLocalScale(Vector3.one * Mathf.Lerp(0.85f, 1f, pop));
                 }
 
                 switch (phase) {
@@ -178,11 +178,11 @@ namespace UnknownsCollection {
             float jitter = drunk ? Mathf.Sin(Time.time * 40f) * 0.02f : 0f;
             markerPos = Mathf.PingPong(Time.time * sweepSpeed, 1f);
             float shown = Mathf.Clamp01(markerPos + jitter);
-            if (marker != null) marker.transform.localPosition = new Vector3(BarX(shown), 0f, -1f);
+            if (marker.Exists()) marker.SetLocalPos(new Vector3(BarX(shown), 0f, -1f));
 
-            if (window != null) {
-                window.transform.localPosition = new Vector3(BarX(windowCenter), 0f, -0.5f);
-                window.transform.localScale = new Vector3(4f * (windowHalf * 2f), 0.5f, 1f);
+            if (window.Exists()) {
+                window.SetLocalPos(new Vector3(BarX(windowCenter), 0f, -0.5f));
+                window.SetLocalScale(new Vector3(4f * (windowHalf * 2f), 0.5f, 1f));
             }
 
             if (Time.time >= armedAt && ActionDown()) {
@@ -195,7 +195,7 @@ namespace UnknownsCollection {
                     StartResult();
                 } else {
                     UCAssets.PlaySaboteurScanMiss();
-                    if (hint != null) hint.text = UCLocalization.Tr("uc.ui.saboteur.scan_hint_miss");
+                    if (hint.Exists()) hint.text = UCLocalization.Tr("uc.ui.saboteur.scan_hint_miss");
                 }
             }
         }
@@ -242,13 +242,13 @@ namespace UnknownsCollection {
         private static void UpdateWire() {
             cursor += Time.deltaTime * cursorSpeed;
             int idx = ((int)cursor) % WireCount;
-            if (cursorBox != null)
-                cursorBox.transform.localPosition = new Vector3(-1.6f, WireY(idx), -1f);
+            if (cursorBox.Exists())
+                cursorBox.SetLocalPos(new Vector3(-1.6f, WireY(idx), -1f));
 
             // Drunk: flicker the numbers so the order is hard to read.
             if (drunk)
                 for (int i = 0; i < WireCount; i++)
-                    if (wireLabels[i] != null)
+                    if (wireLabels[i].Exists())
                         wireLabels[i].enabled = !wireCut[i] && Mathf.Sin(Time.time * 18f + i) > -0.2f;
 
             if (ActionDown()) {
@@ -268,8 +268,8 @@ namespace UnknownsCollection {
                         if (sabotaged && Saboteur.sabotagedActive
                             && Vector2.Distance(target, new Vector2(Saboteur.sabotagedX, Saboteur.sabotagedY)) <= 1.0f)
                             Saboteur.SendClearSabotage();
-                        if (title != null) { title.text = UCLocalization.Tr("uc.ui.saboteur.wire_done"); title.color = new Color(0.4f, 1f, 0.5f); }
-                        if (hint != null) hint.text = "";
+                        if (title.Exists()) { title.text = UCLocalization.Tr("uc.ui.saboteur.wire_done"); title.color = new Color(0.4f, 1f, 0.5f); }
+                        if (hint.Exists()) hint.text = "";
                         RefreshWires();
                         phase = Phase.Done;
                         resultTimer = 0.8f;
@@ -288,9 +288,9 @@ namespace UnknownsCollection {
 
         private static void RefreshWires() {
             for (int i = 0; i < WireCount; i++) {
-                if (wires[i] != null)
-                    wires[i].color = wireCut[i] ? new Color(0.25f, 0.25f, 0.25f, 0.6f) : WireColor(i);
-                if (wireLabels[i] != null) {
+                if (wires[i].Exists())
+                    wires[i].SetTint(wireCut[i] ? new Color(0.25f, 0.25f, 0.25f, 0.6f) : WireColor(i));
+                if (wireLabels[i].Exists()) {
                     wireLabels[i].enabled = !wireCut[i];
                     wireLabels[i].text = wireOrder[i].ToString();
                 }
@@ -405,7 +405,7 @@ namespace UnknownsCollection {
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                 }
             }
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
             var s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
             s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;

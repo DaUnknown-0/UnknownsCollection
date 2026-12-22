@@ -171,10 +171,10 @@ namespace UnknownsCollection {
         }
 
         private static bool InRound() =>
-            AmongUsClient.Instance != null && AmongUsClient.Instance.IsGameStarted
-            && ShipStatus.Instance != null && PlayerControl.LocalPlayer != null;
+            UCFast.Client.Exists() && UCFast.Client.IsGameStarted
+            && UCFast.Ship.Exists() && UCFast.Me.Exists();
 
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool InMeeting() => UCFast.InMeeting;
 
         private static string LoopClipName() =>
             customLoop ?? (variant <= 0 ? "reactor_music" : $"reactor_music{variant + 1}");
@@ -211,14 +211,14 @@ namespace UnknownsCollection {
                 // Airship: the critical sabotage is the crash course (HeliSabotage), not a
                 // ReactorSystemType, so the reactor probe never saw it and the score never played
                 // there although the header lists the Airship (Opus audit round 2, 2026-10-02).
-                var ship = ShipStatus.Instance;
-                if (ship == null) return null;
-                if (ship != heliShip) {
+                var ship = UCFast.Ship;
+                if (ship.Gone()) return null;
+                if (!UCFast.Same(ship, heliShip)) {
                     heliShip = ship;
                     heli = null;
                     try { if (ship.Systems.ContainsKey(SystemTypes.HeliSabotage)) heli = ship.Systems[SystemTypes.HeliSabotage].TryCast<HeliSabotageSystem>(); } catch { }
                 }
-                return heli != null && heli.IsActive ? heli.TryCast<ICriticalSabotage>() : null;
+                return heli.Exists() && heli.IsActive ? heli.TryCast<ICriticalSabotage>() : null;
             } catch {
                 return null;
             }

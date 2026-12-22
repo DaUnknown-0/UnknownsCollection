@@ -43,7 +43,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsCollection {
     public static class Hypnotist {
-        public static readonly Color Color = Palette.ImpostorRed;
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed;
         // the hypnosis colour: buttons, outline, picked target
         private static readonly Color Spiral = new Color(0.72f, 0.40f, 1f);
 
@@ -104,20 +104,20 @@ namespace UnknownsCollection {
         public static void TryPatch(Harmony harmony) => UCRpc.Register(RpcId, HandleModuleRpc);
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool InMeeting() => UCFast.InMeeting;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalHypnotist() =>
-            active && hypnotist != null && PlayerControl.LocalPlayer != null && hypnotist.PlayerId == PlayerControl.LocalPlayer.PlayerId;
-        private static bool HypnotistAlive() => hypnotist != null && hypnotist.Data != null && !hypnotist.Data.IsDead && !hypnotist.Data.Disconnected;
+            active && UCFast.IsMe(hypnotist);
+        private static bool HypnotistAlive() => hypnotist.Exists() && hypnotist.Info().Exists() && !hypnotist.Info().IsDead && !hypnotist.Info().Disconnected;
         /// <summary>For HypnotistView: the living victim the local, living Hypnotist may look through.</summary>
         internal static PlayerControl ViewVictim() {
             if (!IsLocalHypnotist() || !HypnosisHolds() || InMeeting()) return null;
-            var me = PlayerControl.LocalPlayer;
-            if (me == null || me.Data == null || me.Data.IsDead) return null;
-            var v = Helpers.playerById(victimId);
-            return v != null && v.Data != null && !v.Data.IsDead && !v.Data.Disconnected ? v : null;
+            var me = UCFast.Me;
+            if (me.Gone() || me.Info().Gone() || me.Info().IsDead) return null;
+            var v = UCFast.Player(victimId);
+            return v.Exists() && v.Info().Exists() && !v.Info().IsDead && !v.Info().Disconnected ? v : null;
         }
 
         private static bool HypnosisHolds() =>
@@ -225,8 +225,8 @@ namespace UnknownsCollection {
             public static void Postfix() {
                 try {
                     if (!active || victimId == byte.MaxValue || InMeeting()) return;
-                    var v = Helpers.playerById(victimId);
-                    if (v != null && v.Data != null && !v.Data.IsDead && !v.Data.Disconnected) return;
+                    var v = UCFast.Player(victimId);
+                    if (v.Exists() && v.Info().Exists() && !v.Info().IsDead && !v.Info().Disconnected) return;
                     ClearHypnosis();
                     usesLeft++;
                     if (IsLocalHypnotist()) UnknownsCollectionPlugin.Logger?.LogInfo($"[Hypnotist] the victim is gone before the meeting - charge refunded ({usesLeft}).");
@@ -266,15 +266,15 @@ namespace UnknownsCollection {
         static class TargetPatch {
             public static void Postfix(PlayerControl __instance) {
                 try {
-                    if (!active || __instance != PlayerControl.LocalPlayer || !IsLocalHypnotist()) return;
+                    if (!active || !UCFast.Same(__instance, UCFast.Me) || !IsLocalHypnotist()) return;
                     currentTarget = null;
                     if (InMeeting() || usesLeft <= 0 || victimId != byte.MaxValue) return;
-                    if (__instance.Data == null || __instance.Data.IsDead) return;
+                    if (__instance.Info().Gone() || __instance.Info().IsDead) return;
                     // Hypnosis is not a kill: announce it as peaceful like the Silencer, so the Forgotten
                     // Fixes shields (newcomer, spawn protection, early death) let it through (User 2026-10-04).
                     using (UCShieldBridge.Peaceful())
                         currentTarget = PlayerControlFixedUpdatePatch.setTarget(true);   // no fellow impostors (04.10.)
-                    if (currentTarget != null) PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, Spiral);
+                    if (currentTarget.Exists()) PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, Spiral);
                 } catch { }
             }
         }
@@ -291,9 +291,9 @@ namespace UnknownsCollection {
                             SendHypnotize(currentTarget.PlayerId);
                             hypnotizeButton.Timer = hypnotizeButton.MaxTimer;
                         },
-                        () => IsLocalHypnotist() && PlayerControl.LocalPlayer.Data != null
-                              && !PlayerControl.LocalPlayer.Data.IsDead && usesLeft > 0,
-                        () => PlayerControl.LocalPlayer.CanMove && currentTarget != null && victimId == byte.MaxValue,
+                        () => IsLocalHypnotist() && UCFast.Me.Info().Exists()
+                              && !UCFast.Me.Info().IsDead && usesLeft > 0,
+                        () => UCFast.Me.CanMove && currentTarget.Exists() && victimId == byte.MaxValue,
                         // The cooldown starts over when the meeting ends: one hypnosis per meeting cycle
                         // already, and a cooldown ticking through the meeting meant almost nothing (04.10.).
                         () => { if (hypnotizeButton != null) hypnotizeButton.Timer = hypnotizeButton.MaxTimer; },
@@ -356,7 +356,7 @@ namespace UnknownsCollection {
                 float k = templateWidth * 0.85f / sprite.bounds.size.x;
                 go.transform.localScale = new Vector3(go.transform.localScale.x * k, go.transform.localScale.y * k, 1f);
             }
-            r.color = Color.white;
+            r.color = Rgba.white;
             var button = go.GetComponent<PassiveButton>();
             button.OnClick.RemoveAllListeners();
             button.OnClick.AddListener((System.Action)(() => OnPickClick(target)));
@@ -370,7 +370,7 @@ namespace UnknownsCollection {
                 byte next = pick == target ? NoPick : target;
                 SendPick(next);
                 foreach (var kv in pickButtons)
-                    if (kv.Value != null) kv.Value.color = kv.Key == next ? Spiral : Color.white;
+                    if (kv.Value != null) kv.Value.color = kv.Key == next ? Spiral : Rgba.white;
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Hypnotist] pick click failed: {e}");
             }
@@ -385,21 +385,21 @@ namespace UnknownsCollection {
         static class MeetingTickPatch {
             public static void Postfix(MeetingHud __instance) {
                 try {
-                    if (pickButtons.Count == 0 || __instance == null) return;
-                    var me = PlayerControl.LocalPlayer;
-                    if (me != null && me.Data != null && me.Data.IsDead) {
+                    if (pickButtons.Count == 0 || __instance.Gone()) return;
+                    var me = UCFast.Me;
+                    if (me.Exists() && me.Info().Exists() && me.Info().IsDead) {
                         foreach (var kv in pickButtons)
-                            if (kv.Value != null && kv.Value.gameObject.activeSelf) kv.Value.gameObject.SetActive(false);
+                            if (kv.Value.Exists() && kv.Value.IsOn()) kv.Value.Show(false);
                         return;
                     }
                     if (overlayChecked || !shiftedForGuesser) return;
                     overlayChecked = true;
                     var spelled = Witch.getSpelledOverlaySprite();
-                    if (spelled == null) return;
+                    if (spelled.Gone()) return;
                     foreach (var pva in __instance.playerStates) {
-                        if (pva == null) continue;
+                        if (pva.Gone()) continue;
                         foreach (var sr in pva.GetComponentsInChildren<SpriteRenderer>(true))
-                            if (sr != null && sr.sprite == spelled) sr.transform.localPosition = new Vector3(-0.725f, -0.15f, -1f);
+                            if (sr.Exists() && UCFast.Same(sr.sprite, spelled)) sr.SetLocalPos(new Vector3(-0.725f, -0.15f, -1f));
                     }
                 } catch { }
             }
@@ -496,7 +496,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || hypnotist == null || p == null || p != hypnotist || __result == null) return;
+                    if (!active || hypnotist.Gone() || p.Gone() || !UCFast.Same(p, hypnotist) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++)
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) { __result[i] = HypnotistInfo(); replaced = true; }

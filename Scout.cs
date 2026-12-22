@@ -30,7 +30,7 @@ using AmongUs.GameOptions;
 namespace UnknownsCollection {
     public static class Scout {
         // ---- Theme ----
-        public static readonly Color Color = new Color(0.25f, 0.85f, 0.70f); // teal
+        public static readonly UnityEngine.Color Color = new Color(0.25f, 0.85f, 0.70f); // teal
 
         // ---- Options (IDs 1530-1535) ----
         public static CustomOption SpawnRate;
@@ -104,12 +104,11 @@ namespace UnknownsCollection {
             UCRpc.Register(RpcId, HandleModuleRpc);
         }
 
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalScout() =>
-            scout != null && PlayerControl.LocalPlayer != null && scout.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            UCFast.IsMe(scout);
 
         private static float GetTransparency() {
             float t = Transparency != null ? Transparency.getFloat() : 30f;
@@ -343,8 +342,8 @@ namespace UnknownsCollection {
                             }
                         },
                         () => active && IsLocalScout()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => PlayerControl.LocalPlayer.CanMove && !abilityActive,
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => UCFast.Me.CanMove && !abilityActive,
                         // Only a running ability is ended (RPC + whoosh/poof); otherwise just the usual
                         // cooldown reset. It used to send the RPC and play the effect after EVERY
                         // meeting, also with nothing active and also as a dead Scout.
@@ -369,7 +368,7 @@ namespace UnknownsCollection {
         static class HudUpdatePatch {
             public static void Postfix() {
                 try {
-                    if (!active || scout == null) return;
+                    if (!active || scout.Gone()) return;
                     bool local = IsLocalScout();
 
                     // Timer check: the Scout's own client is the authority for its timer (the button's
@@ -379,7 +378,7 @@ namespace UnknownsCollection {
                     if (abilityActive && Time.time >= abilityEndTime) {
                         if (local) {
                             SendDeactivate();
-                        } else if (AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost) {
+                        } else if (UCFast.AmHost) {
                             SendDeactivate();
                         }
                     }
@@ -393,7 +392,7 @@ namespace UnknownsCollection {
                     if (local) {
                         float targetAlpha = abilityActive ? GetTransparency() : 1f;
                         currentAlpha = Mathf.Lerp(currentAlpha, targetAlpha, Time.deltaTime * 8f);
-                        SetPlayerAlpha(PlayerControl.LocalPlayer, currentAlpha, ref lastWrittenLocalAlpha);
+                        SetPlayerAlpha(UCFast.Me, currentAlpha, ref lastWrittenLocalAlpha);
                     } else {
                         // Observer view: lerp toward the synced target alpha instead of snapping to it,
                         // mirroring the Scout's own currentAlpha smoothing above (same lerp rate).
@@ -423,22 +422,22 @@ namespace UnknownsCollection {
         // Poltergeist) is completely unaffected.
         private static void SetPlayerAlpha(PlayerControl player, float alpha, ref float lastWritten) {
             try {
-                if (player == null || player.cosmetics == null) return;
+                if (player.Gone() || player.cosmetics.Gone()) return;
                 alpha = Mathf.Clamp01(alpha);
                 if (Mathf.Approximately(alpha, 1f) && Mathf.Approximately(lastWritten, 1f)) return;
                 lastWritten = alpha;
                 player.SetHatAndVisorAlpha(alpha);
-                if (player.cosmetics.currentBodySprite != null && player.cosmetics.currentBodySprite.BodySprite != null) {
-                    var c = player.cosmetics.currentBodySprite.BodySprite.color;
+                if (player.cosmetics.currentBodySprite != null && player.cosmetics.currentBodySprite.BodySprite.Exists()) {
+                    var c = player.cosmetics.currentBodySprite.BodySprite.Tint();
                     c.a = alpha;
-                    player.cosmetics.currentBodySprite.BodySprite.color = c;
+                    player.cosmetics.currentBodySprite.BodySprite.SetTint(c);
                 }
-                if (player.cosmetics.skin != null && player.cosmetics.skin.layer != null) {
-                    var c = player.cosmetics.skin.layer.color;
+                if (player.cosmetics.skin.Exists() && player.cosmetics.skin.layer.Exists()) {
+                    var c = player.cosmetics.skin.layer.Tint();
                     c.a = alpha;
-                    player.cosmetics.skin.layer.color = c;
+                    player.cosmetics.skin.layer.SetTint(c);
                 }
-                if (player.cosmetics.nameText != null) {
+                if (player.cosmetics.nameText.Exists()) {
                     var c = player.cosmetics.nameText.color;
                     c.a = alpha;
                     player.cosmetics.nameText.color = c;
@@ -446,12 +445,12 @@ namespace UnknownsCollection {
                 // Pet and colorblind label fade along, like TOR's Chameleon does it (audit 04.10.: the
                 // pet trotted on fully visible behind an invisible Scout).
                 try {
-                    if (AmongUs.Data.DataManager.Settings.Accessibility.ColorBlindMode && player.cosmetics.colorBlindText != null)
+                    if (AmongUs.Data.DataManager.Settings.Accessibility.ColorBlindMode && player.cosmetics.colorBlindText.Exists())
                         player.cosmetics.colorBlindText.color = player.cosmetics.colorBlindText.color.SetAlpha(alpha);
                     var pet = player.cosmetics.currentPet;
-                    if (pet != null) {
-                        foreach (var rend in pet.renderers) if (rend != null) rend.color = rend.color.SetAlpha(alpha);
-                        foreach (var shadow in pet.shadows) if (shadow != null) shadow.color = shadow.color.SetAlpha(alpha);
+                    if (pet.Exists()) {
+                        foreach (var rend in pet.renderers) if (rend.Exists()) rend.SetTint(rend.Tint().SetAlpha(alpha));
+                        foreach (var shadow in pet.shadows) if (shadow.Exists()) shadow.SetTint(shadow.Tint().SetAlpha(alpha));
                     }
                 } catch { }
             } catch { }
@@ -474,7 +473,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || scout == null || p == null || p != scout || __result == null) return;
+                    if (!active || scout.Gone() || p.Gone() || !UCFast.Same(p, scout) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) {
@@ -513,7 +512,7 @@ namespace UnknownsCollection {
         // computes the same multiplier.
         // ====================================================================
         private static float SpeedMultFor(PlayerControl p) {
-            if (!active || !abilityActive || scout == null || p == null) return 1f;
+            if (!active || !abilityActive || scout.Gone() || p.Gone()) return 1f;
             if (p.PlayerId != scout.PlayerId) return 1f;
             return SpeedMultiplier != null ? SpeedMultiplier.getFloat() : 1.5f;
         }
@@ -523,14 +522,14 @@ namespace UnknownsCollection {
             public static void Postfix(PlayerPhysics __instance) {
                 try {
                     if (!active || !abilityActive) return;
-                    if (!__instance.AmOwner || __instance.myPlayer == null || __instance.myPlayer.Data == null) return;
+                    if (!__instance.Mine() || __instance.myPlayer.Gone() || __instance.myPlayer.Info().Gone()) return;
                     float m = SpeedMultFor(__instance.myPlayer);
                     if (Mathf.Abs(m - 1f) < 0.0001f) return;
                     // Respect anything that froze the player (Trapper stun, SaboteurTrap, a meeting):
                     // multiplying a zero velocity is a no-op anyway, but CanMove also covers the
                     // frames where the body is being driven by something else entirely.
-                    if (__instance.myPlayer.Data.IsDead || !__instance.myPlayer.CanMove) return;
-                    __instance.body.velocity *= m;
+                    if (__instance.myPlayer.Info().IsDead || !__instance.myPlayer.CanMove) return;
+                    __instance.body.ScaleVelocity(m);
                 } catch { }
             }
         }
@@ -540,11 +539,11 @@ namespace UnknownsCollection {
             public static void Postfix(CustomNetworkTransform __instance) {
                 try {
                     if (!active || !abilityActive) return;
-                    if (__instance.AmOwner || __instance.myPlayer == null || __instance.myPlayer.Data == null) return;
+                    if (__instance.Mine() || __instance.myPlayer.Gone() || __instance.myPlayer.Info().Gone()) return;
                     float m = SpeedMultFor(__instance.myPlayer);
                     if (Mathf.Abs(m - 1f) < 0.0001f) return;
-                    if (__instance.myPlayer.Data.IsDead) return;
-                    __instance.body.velocity *= m;
+                    if (__instance.myPlayer.Info().IsDead) return;
+                    __instance.body.ScaleVelocity(m);
                 } catch { }
             }
         }

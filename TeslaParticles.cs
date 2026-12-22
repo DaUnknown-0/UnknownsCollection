@@ -42,9 +42,9 @@ namespace UnknownsCollection {
 
         public static void SetActive(PlayerControl target, bool on, bool isPlus) {
             try {
-                if (target == null) { Hide(); return; }
+                if (target.Gone()) { Hide(); return; }
                 Ensure();
-                if (host == null) return;
+                if (host.Gone()) return;
 
                 if (on) {
                     fadingOut = false; // re-entering danger mid-fade snaps straight back to full strength
@@ -64,32 +64,32 @@ namespace UnknownsCollection {
                     return;
                 }
 
-                host.transform.position = new Vector3(
-                    target.GetTruePosition().x, target.GetTruePosition().y, -1.0f);
+                host.SetWorldPos(new Vector3(
+                    target.TruePos().x, target.TruePos().y, -1.0f));
 
                 Color tint = isPlus ? PlusTint : MinusTint;
                 float t = Time.time;
                 float scaleMul = Mathf.Lerp(0.55f, 1f, fade); // shrink slightly while fading out
                 for (int i = 0; i < sparks.Count; i++) {
                     var s = sparks[i];
-                    if (s == null) continue;
+                    if (s.Gone()) continue;
                     // Pseudo-random orbit + flicker, deterministic per-spark so it crackles smoothly.
                     float a = t * (3f + i * 0.7f) + i * 1.3f;
                     float r = 0.25f + 0.25f * Mathf.Abs(Mathf.Sin(t * 5f + i));
-                    s.transform.localPosition = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f);
+                    s.SetLocalPos(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f));
                     float alpha = (0.35f + 0.65f * Mathf.Abs(Mathf.Sin(t * 12f + i * 2f))) * fade;
-                    s.color = new Color(tint.r, tint.g, tint.b, alpha);
+                    s.SetTint(new Color(tint.r, tint.g, tint.b, alpha));
                     float baseS = i < baseScale.Count ? baseScale[i] : 0.2f;
-                    s.transform.localScale = Vector3.one * baseS * scaleMul;
+                    s.SetLocalScale(Vector3.one * baseS * scaleMul);
                 }
-                if (!shown) { host.SetActive(true); shown = true; }
+                if (!shown) { host.Show(true); shown = true; }
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[Tesla] particles failed: {e.Message}");
             }
         }
 
         public static void Hide() {
-            if (host != null && shown) { host.SetActive(false); shown = false; }
+            if (host.Exists() && shown) { host.Show(false); shown = false; }
             fadingOut = false;
             wasOn = false;
         }
@@ -108,7 +108,7 @@ namespace UnknownsCollection {
         }
 
         private static void Ensure() {
-            if (host != null) return;
+            if (host.Exists()) return;
             // layer 11 like every TOR world object - the ship camera does not render Default
             host = new GameObject("TeslaSparks") { layer = 11 };
             for (int i = 0; i < Count; i++) {

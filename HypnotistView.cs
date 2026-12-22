@@ -74,9 +74,9 @@ namespace UnknownsCollection {
                     var sprite = UCAssets.GetSprite("UnknownsCollection.Resources.hypnotist_vote.png", 115f);
                     peekButton = new CustomButton(
                         () => { },
-                        () => Hypnotist.IsLocalHypnotist() && Mode() == 1 && PlayerControl.LocalPlayer.Data != null
-                              && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => Hypnotist.ViewVictim() != null,
+                        () => Hypnotist.IsLocalHypnotist() && Mode() == 1 && UCFast.Me.Info().Exists()
+                              && !UCFast.Me.Info().IsDead,
+                        () => Hypnotist.ViewVictim().Exists(),
                         () => { peekButton.isEffectActive = false; peekButton.Timer = peekButton.MaxTimer; },
                         sprite,
                         CustomButton.ButtonPositions.upperRowFarLeft,
@@ -98,20 +98,20 @@ namespace UnknownsCollection {
                 try {
                     var victim = Hypnotist.ViewVictim();
                     int mode = Mode();
-                    bool show = victim != null && (mode == 2 || (mode == 1 && peekButton != null && peekButton.isEffectActive));
+                    bool show = victim.Exists() && (mode == 2 || (mode == 1 && peekButton != null && peekButton.isEffectActive));
                     if (!show) { Hide(); return; }
                     if (!Ensure()) return;
                     float radius = 3f, frame = 3f;
                     try {
-                        var ship = ShipStatus.Instance;
-                        radius = ship.CalculateLightRadius(victim.Data);
+                        var ship = UCFast.Ship;
+                        radius = ship.CalculateLightRadius(victim.Info());
                         frame = ship.MaxLightRadius * GameOptionsManager.Instance.currentNormalGameOptions.CrewLightMod;
                     } catch { }
                     radius = Mathf.Clamp(radius, 0.05f, 8f);
                     frame = Mathf.Clamp(Mathf.Max(frame, radius) * 1.1f, 0.5f, 8.8f);
                     var main = Camera.main;
-                    Vector2 at = victim.transform.position;
-                    cam.transform.position = new Vector3(at.x, at.y, main != null ? main.transform.position.z : -10f);
+                    Vector2 at = victim.WorldPos();
+                    cam.SetWorldPos(new Vector3(at.x, at.y, main.Exists() ? main.WorldPos().z : -10f));
                     cam.orthographicSize = frame;
                     if (Time.unscaledTime >= nextMask) {
                         nextMask = Time.unscaledTime + 0.05f;
@@ -125,9 +125,9 @@ namespace UnknownsCollection {
                         }
                         RenderAsVictim(victim, at + LightOffset, radius);
                     }
-                    if (!overlay.activeSelf) overlay.SetActive(true);
-                    string name = victim.Data?.PlayerName ?? "";
-                    if (caption != null && caption.text != name) caption.text = name;
+                    if (!overlay.IsOn()) overlay.Show(true);
+                    string name = victim.Info()?.PlayerName ?? "";
+                    if (caption.Exists() && caption.text != name) caption.text = name;
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogWarning($"[HypnotistView] tick failed: {e.Message}");
                     Hide();
@@ -148,9 +148,9 @@ namespace UnknownsCollection {
         private static void RenderAsVictim(PlayerControl victim, Vector2 eye, float radius) {
             hiddenForShot.Clear();
             try {
-                foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
-                    if (p == null || p == victim || p.Data == null || p.Data.IsDead) continue;
-                    if (CanSee(eye, radius, p.transform.position)) continue;
+                foreach (var p in UCFast.Players) {
+                    if (p.Gone() || UCFast.Same(p, victim) || p.Info().Gone() || p.Info().IsDead) continue;
+                    if (CanSee(eye, radius, p.WorldPos())) continue;
                     HideRenderers(p.gameObject);
                 }
                 if (Time.unscaledTime >= nextBodyScan) {
@@ -158,17 +158,17 @@ namespace UnknownsCollection {
                     bodies = UnityEngine.Object.FindObjectsOfType<DeadBody>().ToArray();
                 }
                 foreach (var b in bodies)
-                    if (b != null && !CanSee(eye, radius, b.TruePosition)) HideRenderers(b.gameObject);
+                    if (b.Exists() && !CanSee(eye, radius, b.TruePosition)) HideRenderers(b.gameObject);
                 cam.Render();
             } finally {
-                foreach (var r in hiddenForShot) if (r != null) r.enabled = true;
+                foreach (var r in hiddenForShot) if (r.Exists()) r.SetOn(true);
                 hiddenForShot.Clear();
             }
         }
 
         private static void HideRenderers(GameObject go) {
             foreach (var r in go.GetComponentsInChildren<Renderer>())
-                if (r != null && r.enabled) { r.enabled = false; hiddenForShot.Add(r); }
+                if (r.Exists() && r.enabled) { r.SetOn(false); hiddenForShot.Add(r); }
         }
 
         private static bool CanSee(Vector2 eye, float r, Vector2 target) {
@@ -179,14 +179,14 @@ namespace UnknownsCollection {
 
         private static void Hide() {
             maskRadius = -1f;   // the next show paints a fresh mask
-            if (cam != null && cam.enabled) cam.enabled = false;
+            if (cam.Exists() && cam.enabled) cam.enabled = false;
             if (overlay != null && overlay.activeSelf) overlay.SetActive(false);
         }
 
         // Camera and overlay live in the game scene and die with it; the texture is kept.
         private static bool Ensure() {
             var main = Camera.main;
-            if (main == null) return false;
+            if (main.Gone()) return false;
             if (rt == null) {
                 rt = new RenderTexture(256, 256, 16) { name = "UC_HypnotistView" };
                 rt.hideFlags |= HideFlags.DontUnloadUnusedAsset;
@@ -329,7 +329,7 @@ namespace UnknownsCollection {
                     float dx = x + 0.5f - n / 2f, dy = y + 0.5f - n / 2f;
                     px[y * n + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(r - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f));
                 }
-            tex.SetPixels(px);
+            tex.SetPixels(px.ToIl2Cpp());
             tex.Apply(false, true);
             tex.hideFlags |= HideFlags.DontUnloadUnusedAsset;
             circle = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));

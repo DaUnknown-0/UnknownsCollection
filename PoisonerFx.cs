@@ -43,15 +43,16 @@ namespace UnknownsCollection {
         }
         private static readonly List<Effect> effects = new();
 
-        public static void SpawnCleanse(Vector2 at) => Spawn(at, 0.9f, 15);
+        public static void SpawnCleanse(UnityEngine.Vector2 at) => Spawn(at, 0.9f, 15);
 
         public static void Tick() {
+            if (effects.Count == 0) return;
             try {
                 float now = Time.time;
                 for (int i = effects.Count - 1; i >= 0; i--) {
                     var e = effects[i];
-                    if (e.go == null || now - e.start >= e.life) {
-                        if (e.go != null) UnityEngine.Object.Destroy(e.go);
+                    if (e.go.Gone() || now - e.start >= e.life) {
+                        if (e.go.Exists()) UnityEngine.Object.Destroy(e.go);
                         effects.RemoveAt(i);
                         continue;
                     }
@@ -87,7 +88,7 @@ namespace UnknownsCollection {
         private static void Animate(Effect e, float t) {
             for (int i = 0; i < e.parts.Length; i++) {
                 var sr = e.parts[i];
-                if (sr == null) continue;
+                if (sr.Gone()) continue;
                 float u = Hash(e.seed + i);          // stable per-particle random 0..1
                 float v = Hash(e.seed + i * 7 + 3);
                 float ang = u * Mathf.PI * 2f;
@@ -95,17 +96,17 @@ namespace UnknownsCollection {
                 if (i % 3 == 0) { // expanding cleanse ring, dissolves outward
                     float ease = 1f - (1f - t) * (1f - t);
                     float scale = 0.25f + ease * 0.9f;
-                    sr.transform.localPosition = Vector3.zero;
-                    sr.transform.localScale = Vector3.one * scale;
-                    sr.color = Tint(Color.Lerp(White, Green, 0.4f), (1f - t) * 0.7f);
+                    sr.SetLocalPos(Vector3.zero);
+                    sr.SetLocalScale(Vector3.one * scale);
+                    sr.SetTint(Tint(Color.Lerp(White, Green, 0.4f), (1f - t) * 0.7f));
                 } else { // rising sparkle dots, drift up and out
                     float rise = t * (0.5f + 0.4f * v);
                     float r = 0.12f + t * (0.3f + 0.25f * v);
                     var pos = Rot(ang, r);
                     pos.y += rise;
-                    sr.transform.localPosition = pos;
-                    sr.transform.localScale = Vector3.one * (0.14f + 0.10f * v) * (1f - t * 0.5f);
-                    sr.color = Tint(Color.Lerp(Green, White, v), (1f - t) * 0.85f);
+                    sr.SetLocalPos(pos);
+                    sr.SetLocalScale(Vector3.one * (0.14f + 0.10f * v) * (1f - t * 0.5f));
+                    sr.SetTint(Tint(Color.Lerp(Green, White, v), (1f - t) * 0.85f));
                 }
             }
         }

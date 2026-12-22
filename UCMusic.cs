@@ -156,7 +156,7 @@ namespace UnknownsCollection {
             // out before touching cues/LINQ in that (overwhelmingly common) case. fadingSource must
             // still be checked even with an empty cues dict - a just-released cue keeps fading out
             // for CrossfadeSecs after its entry is already gone.
-            if (cues.Count == 0 && fadingSource == null) return;
+            if (cues.Count == 0 && fadingSource.Gone()) return;
 
             // Stale cues: owner stopped requesting without Release. Manual loop (no LINQ/closure) -
             // collect ids into a reused scratch list first, then release; Release() mutates cues,
@@ -168,11 +168,11 @@ namespace UnknownsCollection {
             for (int i = 0; i < staleScratch.Count; i++) Release(staleScratch[i]);
 
             // Fade-out bookkeeping for the displaced source.
-            if (fadingSource != null) {
+            if (fadingSource.Exists()) {
                 float k = 1f - Mathf.Clamp01((now - fadeOutStart) / CrossfadeSecs);
                 if (k <= 0f) {
                     var clip = fadingClipName != null ? UCAssets.GetClipByName(fadingClipName) : null;
-                    if (clip != null) SoundManager.Instance?.StopSound(clip);
+                    if (clip.Exists()) SoundManager.Instance?.StopSound(clip);
                     fadingSource = null;
                     fadingClipName = null;
                 } else {
@@ -196,11 +196,11 @@ namespace UnknownsCollection {
                 if (winner != null) StartCue(winner);
             }
 
-            if (activeCue != null && activeSource != null) {
+            if (activeCue != null && activeSource.Exists()) {
                 // Fade-in ramp + live volume updates from Request.
                 float fin = Mathf.Clamp01((now - activeFadeStart) / CrossfadeSecs);
                 try { activeSource.volume = activeCue.volume * (fin * fin * (3f - 2f * fin)); } catch { }
-            } else if (activeCue != null && activeSource == null) {
+            } else if (activeCue != null && activeSource.Gone()) {
                 // Source died underneath us (SFX toggling, scene noise) - retry. Not for a one-shot
                 // clip that simply played to its end: the SoundManager drops a finished source too,
                 // and a retry played the clip again from the top while its owner kept requesting it
@@ -214,7 +214,7 @@ namespace UnknownsCollection {
         private static bool ActiveClipPlayedOut() {
             try {
                 var clip = UCAssets.GetClipByName(activeClipName);
-                if (clip == null) return false;
+                if (clip.Gone()) return false;
                 return activeResumePos + (Time.time - activePlayStart) >= clip.length - 0.1f;
             } catch { return false; }
         }
@@ -254,7 +254,7 @@ namespace UnknownsCollection {
         // hard: stop immediately (StopAll / intra-cue switch); soft: remember the position and
         // crossfade out (displacement / Release of the active cue).
         private static void StopActiveSource(bool hard) {
-            if (activeCue != null && activeSource != null) {
+            if (activeCue != null && activeSource.Exists()) {
                 try { activeCue.resumePos = activeSource.time; } catch { }
             }
             if (activeSource != null && activeClipName != null) {

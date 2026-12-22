@@ -40,7 +40,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Bellringer {
         // Bell bronze: a warm brass yellow, apart from the gold of the King and the amber of the Beacon.
-        public static readonly Color Color = new Color(0.85f, 0.66f, 0.25f);
+        public static readonly UnityEngine.Color Color = new Color(0.85f, 0.66f, 0.25f);
 
         // ---- Options (IDs 2260-2265) ----
         public static CustomOption SpawnRate;
@@ -104,12 +104,12 @@ namespace UnknownsCollection {
         }
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+        private static bool AmHost() => UCFast.AmHost;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
-        public static bool IsBellringer(PlayerControl p) => active && bellringer != null && p != null && p.PlayerId == bellringer.PlayerId;
-        private static bool IsLocalBellringer() => IsBellringer(PlayerControl.LocalPlayer);
+        private static bool InMeeting() => UCFast.InMeeting;
+        public static bool IsBellringer(PlayerControl p) => active && bellringer.Exists() && p.Exists() && p.PlayerId == bellringer.PlayerId;
+        private static bool IsLocalBellringer() => IsBellringer(UCFast.Me);
         public static int MaxBells => Mathf.Clamp(Mathf.RoundToInt(BellCount?.getFloat() ?? 3f), 1, 5);
         public static int BellsLeft => Mathf.Max(0, MaxBells - placedCount);
         private static float Range => BellRange?.getFloat() ?? 3f;
@@ -179,10 +179,10 @@ namespace UnknownsCollection {
 
         // ---- Place (Bellringer -> everyone) ----
         internal static bool CanPlaceHere() {
-            var lp = PlayerControl.LocalPlayer;
-            if (lp == null || lp.Data == null || lp.Data.IsDead || InMeeting()) return false;
+            var lp = UCFast.Me;
+            if (lp.Gone() || lp.Info().Gone() || lp.Info().IsDead || InMeeting()) return false;
             if (BellsLeft <= 0) return false;
-            Vector2 at = lp.GetTruePosition();
+            Vector2 at = lp.TruePos();
             foreach (var b in bells) if (!b.rung && Vector2.Distance(b.pos, at) < MinBellSpacing) return false;
             return true;
         }
@@ -285,21 +285,21 @@ namespace UnknownsCollection {
 
         // ---- per-frame (UCFx tick) ----
         private static void Tick() {
-            if (arrow != null && arrow.arrow != null && arrow.arrow.activeSelf) {
-                if (Time.time > arrowUntil || InMeeting()) arrow.arrow.SetActive(false);
+            if (arrow != null && arrow.arrow.Exists() && arrow.arrow.IsOn()) {
+                if (Time.time > arrowUntil || InMeeting()) arrow.arrow.Show(false);
                 else arrow.Update(arrowTarget);
             }
-            if (notice != null && notice.gameObject.activeSelf) {
+            if (notice.Exists() && notice.IsOn()) {
                 float left = noticeUntil - Time.time;
-                if (left <= 0f || MeetingHud.Instance != null) notice.gameObject.SetActive(false);
+                if (left <= 0f || UCFast.MeetingUp) notice.Show(false);
                 else { var c = notice.color; c.a = Mathf.Clamp01(left / 0.6f); notice.color = c; }
             }
             if (bells.Count > 0) {
                 bool show = IsLocalBellringer() && !InMeeting();
                 float t = Time.time;
                 foreach (var b in bells) {
-                    if (b.obj == null) continue;
-                    if (b.obj.activeSelf != show) b.obj.SetActive(show);
+                    if (b.obj.Gone()) continue;
+                    if (b.obj.IsOn() != show) b.obj.Show(show);
                     if (!show || b.rung) continue;
                     // a slow swing so the bell reads as hanging, not as a sticker on the floor
                     b.obj.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 1.7f + b.id) * 8f);
@@ -425,10 +425,10 @@ namespace UnknownsCollection {
                     float cl = Mathf.Sqrt(u * u + (v - 0.13f) * (v - 0.13f));
                     if (cl < 0.055f) c = cl > 0.04f ? new Color(0.25f, 0.16f, 0.06f, 1f) : new Color(0.55f, 0.40f, 0.16f, 1f);
                     // highlight streak
-                    if (v > 0.32f && v < 0.68f && u > -0.13f && u < -0.09f && c.a > 0.99f && c.r > 0.5f) c = Color.Lerp(c, Color.white, 0.45f);
+                    if (v > 0.32f && v < 0.68f && u > -0.13f && u < -0.09f && c.a > 0.99f && c.r > 0.5f) c = Rgba.Lerp(c, Rgba.white, 0.45f);
                     tex.SetPixel(x, y, c);
                 }
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave;
             var s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), ppu);
             s.hideFlags |= HideFlags.HideAndDontSave;
@@ -475,10 +475,10 @@ namespace UnknownsCollection {
                     notice = null;   // the old HUD object died with the previous HudManager
                     bellButton = new CustomButton(
                         () => { if (PlaceHere()) bellButton.Timer = bellButton.MaxTimer; },
-                        () => IsLocalBellringer() && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
+                        () => IsLocalBellringer() && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
                         () => {
                             try { bellButton?.actionButton?.SetUsesRemaining(BellsLeft); } catch { }
-                            return PlayerControl.LocalPlayer.CanMove && CanPlaceHere();
+                            return UCFast.Me.CanMove && CanPlaceHere();
                         },
                         () => { },
                         IconSprite,

@@ -45,7 +45,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Tesla {
         // ---- Theme ----
-        public static readonly Color Color = Palette.ImpostorRed; // impostor role -> red role tag (matches UCRoleDraft)
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed; // impostor role -> red role tag (matches UCRoleDraft)
 
         // ---- Options ----
         public static CustomOption SpawnRate;          // 1400 (header) - impostor role chance
@@ -157,14 +157,13 @@ namespace UnknownsCollection {
         // ====================================================================
         // Helpers
         // ====================================================================
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool InMeeting() => UCFast.InMeeting;
 
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
 
         private static int AliveCount() {
             int n = 0;
-            foreach (PlayerControl p in PlayerControl.AllPlayerControls)
+            foreach (PlayerControl p in UCFast.Players)
                 if (IsAlive(p)) n++;
             return n;
         }
@@ -549,12 +548,12 @@ namespace UnknownsCollection {
 
         // Host-authoritative: drain the countdown while the +/- pair is too close; kill at zero.
         private static void HostCountdown() {
-            if (AmongUsClient.Instance == null || !AmongUsClient.Instance.AmHost) return;
+            if (!UCFast.AmHost) return;
             if (!active || plusId == byte.MaxValue || minusId == byte.MaxValue) return;
             if (InMeeting()) return;
 
-            var plus = Helpers.playerById(plusId);
-            var minus = Helpers.playerById(minusId);
+            var plus = UCFast.Player(plusId);
+            var minus = UCFast.Player(minusId);
 
             // A charged player who died/left ends the threat - clear the pair.
             if (!IsAlive(plus) || !IsAlive(minus)) { SendClear(); return; }
@@ -572,7 +571,7 @@ namespace UnknownsCollection {
             // Grace window after a meeting / round start: don't drain while players are still bunched up.
             if (InGrace()) return;
 
-            float dist = Vector2.Distance(plus.GetTruePosition(), minus.GetTruePosition());
+            float dist = Vector2.Distance(plus.TruePos(), minus.TruePos());
             float trigger = TriggerDistance != null ? TriggerDistance.getFloat() : 1.5f;
             if (dist > trigger) return; // separated -> pause (no refill)
 
@@ -656,13 +655,13 @@ namespace UnknownsCollection {
         // Local cosmetics: show the charge indicator on the charged local player, and a pulsing red
         // (no-number) danger warning when they are within trigger distance of their partner.
         private static void LocalCosmetics() {
-            var me = PlayerControl.LocalPlayer;
+            var me = UCFast.Me;
 
             // The Tesla's own (non-authoritative) pair-status readout - independent of whether the
             // local player is itself charged, so it must run before the `charged` early-return below.
             TeslaSelfStatus(me);
 
-            bool charged = active && me != null && IsAlive(me)
+            bool charged = active && me.Exists() && IsAlive(me)
                            && (me.PlayerId == plusId || me.PlayerId == minusId)
                            && plusId != byte.MaxValue && minusId != byte.MaxValue;
 
@@ -677,11 +676,11 @@ namespace UnknownsCollection {
 
             bool isPlus = me.PlayerId == plusId;
             byte partnerId = isPlus ? minusId : plusId;
-            var partner = Helpers.playerById(partnerId);
+            var partner = UCFast.Player(partnerId);
             bool grace = InGrace();
             bool danger = false;
             if (IsAlive(partner) && !grace) {
-                float dist = Vector2.Distance(me.GetTruePosition(), partner.GetTruePosition());
+                float dist = Vector2.Distance(me.TruePos(), partner.TruePos());
                 float trigger = TriggerDistance != null ? TriggerDistance.getFloat() : 1.5f;
                 danger = dist <= trigger;
             }
@@ -722,16 +721,16 @@ namespace UnknownsCollection {
         // (no new RPC needed - GetTruePosition() is readable for everyone). Only HostCountdown() above
         // actually decides life or death.
         private static void TeslaSelfStatus(PlayerControl me) {
-            bool isTesla = active && me != null && tesla == me && IsAlive(me);
+            bool isTesla = active && me.Exists() && UCFast.Same(tesla, me) && IsAlive(me);
             if (!isTesla || InMeeting() || plusId == byte.MaxValue || minusId == byte.MaxValue) {
                 TeslaIndicator.HideSelfStatus();
                 return;
             }
-            var plus = Helpers.playerById(plusId);
-            var minus = Helpers.playerById(minusId);
+            var plus = UCFast.Player(plusId);
+            var minus = UCFast.Player(minusId);
             if (!IsAlive(plus) || !IsAlive(minus)) { TeslaIndicator.HideSelfStatus(); return; }
 
-            float dist = Vector2.Distance(plus.GetTruePosition(), minus.GetTruePosition());
+            float dist = Vector2.Distance(plus.TruePos(), minus.TruePos());
             float trigger = TriggerDistance != null ? TriggerDistance.getFloat() : 1.5f;
             TeslaIndicator.ShowSelfStatus(dist <= trigger);
         }
@@ -744,7 +743,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || tesla == null || p == null || p != tesla || __result == null) return;
+                    if (!active || tesla.Gone() || p.Gone() || !UCFast.Same(p, tesla) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) {

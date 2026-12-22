@@ -224,8 +224,8 @@ namespace UnknownsCollection {
         [HarmonyPatch(typeof(HudManager), nameof(HudManager.Update))]
         private static class PollPatch {
             public static void Postfix() {
-                if (UnityEngine.Time.unscaledTime < nextPoll) return;
-                nextPoll = UnityEngine.Time.unscaledTime + 0.5f;
+                if (Time.unscaledTime < nextPoll) return;
+                nextPoll = Time.unscaledTime + 0.5f;
                 CheckForChange();
             }
         }

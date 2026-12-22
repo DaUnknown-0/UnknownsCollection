@@ -33,10 +33,10 @@ namespace UnknownsCollection {
         private static Sprite spark;
         private static Sprite smoke;
 
-        public static Sprite Dot { get { if (dot == null) dot = BuildDot(); return dot; } }
+        public static Sprite Dot { get { if (dot.Gone()) dot = BuildDot(); return dot; } }
         public static Sprite Streak { get { if (streak == null) streak = BuildStreak(); return streak; } }
-        public static Sprite Ring { get { if (ring == null) ring = BuildRing(); return ring; } }
-        public static Sprite Spark { get { if (spark == null) spark = BuildSpark(); return spark; } }
+        public static Sprite Ring { get { if (ring.Gone()) ring = BuildRing(); return ring; } }
+        public static Sprite Spark { get { if (spark.Gone()) spark = BuildSpark(); return spark; } }
         public static Sprite Smoke { get { if (smoke == null) smoke = BuildSmoke(); return smoke; } }
 
         // ---- Registries: per-frame tick + round-reset/game-end cleanup ----
@@ -48,7 +48,7 @@ namespace UnknownsCollection {
 
         // ---- GameObject helpers (layer 11 everywhere - the ship camera does not render Default) ----
 
-        public static GameObject NewFxRoot(string name, Vector2 at, float z = -1.5f) {
+        public static GameObject NewFxRoot(string name, UnityEngine.Vector2 at, float z = -1.5f) {
             var go = new GameObject(name) { layer = 11 };
             go.transform.position = new Vector3(at.x, at.y, z);
             return go;
@@ -150,7 +150,7 @@ namespace UnknownsCollection {
                     alpha *= alpha;
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                 }
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
             var s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
             s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
@@ -169,7 +169,7 @@ namespace UnknownsCollection {
                     float alpha = Mathf.Clamp01(fx * fx * fy * fy * 1.6f);
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                 }
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
             var s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), h);
             s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
@@ -192,7 +192,7 @@ namespace UnknownsCollection {
                     alpha *= alpha;
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                 }
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
             var s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
             s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
@@ -211,7 +211,7 @@ namespace UnknownsCollection {
                     alpha = alpha * alpha * alpha * alpha; // steeper than Dot -> hard, bright core
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                 }
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
             var s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
             s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
@@ -246,7 +246,7 @@ namespace UnknownsCollection {
                     float alpha = Mathf.Clamp01(radial * (0.55f + 0.55f * noise));
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                 }
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
             var s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
             s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;

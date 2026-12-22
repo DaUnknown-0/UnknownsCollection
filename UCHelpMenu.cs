@@ -307,20 +307,20 @@ namespace UnknownsCollection {
         // ACTUALLY renders our layer. Resolve it by name + culling mask, cache it, fall back to main.
         private static Camera fitCam;
         private static Camera FitCamera(int layer) {
-            if (fitCam != null && fitCam.isActiveAndEnabled && (fitCam.cullingMask & (1 << layer)) != 0)
+            if (fitCam.Exists() && fitCam.IsUp() && (fitCam.cullingMask & (1 << layer)) != 0)
                 return fitCam;
             fitCam = null;
             var all = Camera.allCameras;
             foreach (var c in all)
-                if (c != null && c.gameObject.name == "UI Camera" && (c.cullingMask & (1 << layer)) != 0) { fitCam = c; break; }
-            if (fitCam == null)
+                if (c.Exists() && c.gameObject.name == "UI Camera" && (c.cullingMask & (1 << layer)) != 0) { fitCam = c; break; }
+            if (fitCam.Gone())
                 foreach (var c in all)
-                    if (c != null && c != Camera.main && (c.cullingMask & (1 << layer)) != 0) { fitCam = c; break; }
-            if (fitCam == null) fitCam = Camera.main;
-            if (fitCam != null)
+                    if (c.Exists() && !UCFast.Same(c, Camera.main) && (c.cullingMask & (1 << layer)) != 0) { fitCam = c; break; }
+            if (fitCam.Gone()) fitCam = Camera.main;
+            if (fitCam.Exists())
                 UnknownsCollectionPlugin.Logger?.LogInfo(
                     $"[UCHelpMenu] fit camera resolved: {fitCam.gameObject.name} ortho={fitCam.orthographicSize} " +
-                    $"pos={fitCam.transform.position} hasLayer={(fitCam.cullingMask & (1 << layer)) != 0}");
+                    $"pos={fitCam.WorldPos()} hasLayer={(fitCam.cullingMask & (1 << layer)) != 0}");
             return fitCam;
         }
 
@@ -330,19 +330,19 @@ namespace UnknownsCollection {
         // never exceed the visible width. Applied every frame; the hit tests run in panel-LOCAL
         // space through the same camera, so they stay correct under any scale.
         private static void ApplyCameraFit(GameObject go) {
-            if (go == null) return;
+            if (go.Gone()) return;
             var cam = FitCamera(go.layer);
-            if (cam == null) return;
+            if (cam.Gone()) return;
             Vector3 bl = cam.ScreenToWorldPoint(new Vector3(0f, 0f, 10f));
             Vector3 tr = cam.ScreenToWorldPoint(new Vector3(Screen.width, Screen.height, 10f));
             float visW = Mathf.Abs(tr.x - bl.x), visH = Mathf.Abs(tr.y - bl.y);
             if (visW < 0.01f || visH < 0.01f) return;
             float scale = Mathf.Min(visH / (DesignOrtho * 2f), visW * 0.98f / PanelW);
-            float parentScale = go.transform.parent != null ? go.transform.parent.lossyScale.x : 1f;
+            float parentScale = go.transform.parent.Exists() ? go.transform.parent.lossyScale.x : 1f;
             if (parentScale < 0.0001f) parentScale = 1f;
-            go.transform.localScale = Vector3.one * (scale / parentScale);
-            var p = go.transform.position;
-            go.transform.position = new Vector3((bl.x + tr.x) / 2f, (bl.y + tr.y) / 2f, p.z);
+            go.SetLocalScale(Vector3.one * (scale / parentScale));
+            var p = go.WorldPos();
+            go.SetWorldPos(new Vector3((bl.x + tr.x) / 2f, (bl.y + tr.y) / 2f, p.z));
         }
 
         private sealed class HitBox {
@@ -365,7 +365,7 @@ namespace UnknownsCollection {
             if (whiteSprite != null) return whiteSprite;
             var tex = new Texture2D(1, 1, TextureFormat.ARGB32, false);
             tex.SetPixel(0, 0, Color.white);
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave;
             whiteSprite = Sprite.Create(tex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
             whiteSprite.hideFlags |= HideFlags.HideAndDontSave;
@@ -430,7 +430,7 @@ namespace UnknownsCollection {
                     float outside = new Vector2(Mathf.Max(qx, 0), Mathf.Max(qy, 0)).magnitude + Mathf.Min(Mathf.Max(qx, qy), 0) - radius;
                     px[y * n + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(0.5f - outside));
                 }
-            tex.SetPixels(px);
+            tex.SetPixels(px.ToIl2Cpp());
             tex.filterMode = FilterMode.Bilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.Apply(false, true);
@@ -565,7 +565,7 @@ namespace UnknownsCollection {
         }
 
         private static void ClosePanel() {
-            try { if (panel != null) UnityEngine.Object.Destroy(panel); } catch { }
+            try { if (panel.Exists()) UnityEngine.Object.Destroy(panel); } catch { }
             panel = null;
             hits.Clear();
             selected = null;
@@ -1088,30 +1088,30 @@ namespace UnknownsCollection {
         // Place + animate a crewmate: walk = 0..1 walk-cycle intensity (bob + waddle), y is the
         // FOOT height relative to the floor line (0 = standing on it).
         internal static void FigPut(string key, float x, float y, bool faceLeft, float walk) {
-            if (!figs.TryGetValue(key, out var f) || f == null || f.root == null) return;
-            f.root.transform.localPosition = new Vector3(x, FloorY + y, -0.1f);
+            if (!figs.TryGetValue(key, out var f) || f == null || f.root.Gone()) return;
+            f.root.SetLocalPos(new Vector3(x, FloorY + y, -0.1f));
             float cycle = stageT * 11f + f.phase;
             float bounce = Mathf.Abs(Mathf.Sin(cycle)) * 0.03f * walk;
-            f.bodyGroup.localPosition = new Vector3(0f, bounce, 0f);
+            f.bodyGroup.SetLocalPos(new Vector3(0f, bounce, 0f));
             f.bodyGroup.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(cycle) * 5f * walk);
             f.body.flipX = faceLeft;
             f.visor.flipX = faceLeft;
-            f.visor.transform.localPosition = new Vector3(faceLeft ? -0.40f : 0.40f, 0.54f, 0f);
+            f.visor.SetLocalPos(new Vector3(faceLeft ? -0.40f : 0.40f, 0.54f, 0f));
         }
 
         internal static void FigCol(string key, Color c, float alpha, float shadowAlpha = -1f) {
-            if (!figs.TryGetValue(key, out var f) || f == null || f.root == null) return;
-            f.body.color = new Color(c.r, c.g, c.b, alpha);
-            f.visor.color = new Color(1f, 1f, 1f, alpha);
-            f.shadow.color = new Color(0f, 0f, 0f, shadowAlpha >= 0f ? shadowAlpha : 0.35f * alpha);
+            if (!figs.TryGetValue(key, out var f) || f == null || f.root.Gone()) return;
+            f.body.SetTint(new Color(c.r, c.g, c.b, alpha));
+            f.visor.SetTint(new Color(1f, 1f, 1f, alpha));
+            f.shadow.SetTint(new Color(0f, 0f, 0f, shadowAlpha >= 0f ? shadowAlpha : 0.35f * alpha));
         }
 
         // Death fall: 0 = standing, 1 = flat on the ground (overrides the walk pose - call last).
         internal static void FigDead(string key, float fall) {
-            if (!figs.TryGetValue(key, out var f) || f == null || f.root == null || fall <= 0f) return;
+            if (!figs.TryGetValue(key, out var f) || f == null || f.root.Gone() || fall <= 0f) return;
             float e = Ease(fall);
             f.bodyGroup.localRotation = Quaternion.Euler(0f, 0f, -82f * e);
-            f.bodyGroup.localPosition = new Vector3(0.06f * e, -0.02f * e, 0f);
+            f.bodyGroup.SetLocalPos(new Vector3(0.06f * e, -0.02f * e, 0f));
         }
 
         // Ability-button pop-up: the role's real CustomButton icon on a soft dark plate.
@@ -1144,58 +1144,58 @@ namespace UnknownsCollection {
 
         // prog 0..1: pop in with a little overshoot, hover, fade out. Outside the window: hidden.
         internal static void BtnPop(string key, float x, float y, float prog) {
-            if (!btns.TryGetValue(key, out var b) || b == null || b.root == null) return;
+            if (!btns.TryGetValue(key, out var b) || b == null || b.root.Gone()) return;
             if (prog <= 0f || prog >= 1f) {
-                b.plate.color = new Color(b.plate.color.r, b.plate.color.g, b.plate.color.b, 0f);
-                b.icon.color = new Color(1f, 1f, 1f, 0f);
+                b.plate.SetTint(new Color(b.plate.Tint().r, b.plate.Tint().g, b.plate.Tint().b, 0f));
+                b.icon.SetTint(new Color(1f, 1f, 1f, 0f));
                 return;
             }
             float aIn = Ease(Seg(prog, 0f, 0.16f));
             float aOut = 1f - Ease(Seg(prog, 0.78f, 1f));
             float a = aIn * aOut;
             float scale = Mathf.Lerp(0.55f, 1f, aIn) + 0.16f * Mathf.Sin(aIn * Mathf.PI);
-            b.root.transform.localPosition = new Vector3(x, y + 0.015f * Mathf.Sin(stageT * 3.2f), -0.15f);
-            b.root.transform.localScale = Vector3.one * (scale * aOut);
-            b.plate.color = new Color(0.04f, 0.05f, 0.09f, 0.85f * a);
-            b.icon.color = new Color(1f, 1f, 1f, a);
+            b.root.SetLocalPos(new Vector3(x, y + 0.015f * Mathf.Sin(stageT * 3.2f), -0.15f));
+            b.root.SetLocalScale(Vector3.one * (scale * aOut));
+            b.plate.SetTint(new Color(0.04f, 0.05f, 0.09f, 0.85f * a));
+            b.icon.SetTint(new Color(1f, 1f, 1f, a));
         }
 
         // ---- per-frame state helpers ----
         internal static void Put(string key, float x, float y) {
-            if (cast.TryGetValue(key, out var s) && s != null) s.transform.localPosition = new Vector3(x, y, -0.1f);
+            if (cast.TryGetValue(key, out var s) && s.Exists()) s.SetLocalPos(new Vector3(x, y, -0.1f));
         }
         internal static void ColA(string key, Color c, float a) {
-            if (cast.TryGetValue(key, out var s) && s != null) s.color = new Color(c.r, c.g, c.b, a);
+            if (cast.TryGetValue(key, out var s) && s.Exists()) s.SetTint(new Color(c.r, c.g, c.b, a));
         }
         internal static void Size2(string key, float sx, float sy) {
-            if (cast.TryGetValue(key, out var s) && s != null) s.transform.localScale = new Vector3(sx, sy, 1f);
+            if (cast.TryGetValue(key, out var s) && s.Exists()) s.SetLocalScale(new Vector3(sx, sy, 1f));
         }
         internal static void BarLeft(string key, float left, float y, float w, float h) {
-            if (!cast.TryGetValue(key, out var s) || s == null) return;
-            s.transform.localScale = new Vector3(Mathf.Max(w, 0.001f), h, 1f);
-            s.transform.localPosition = new Vector3(left + w / 2f, y, -0.1f);
+            if (!cast.TryGetValue(key, out var s) || s.Gone()) return;
+            s.SetLocalScale(new Vector3(Mathf.Max(w, 0.001f), h, 1f));
+            s.SetLocalPos(new Vector3(left + w / 2f, y, -0.1f));
         }
         // Re-scale an asset prop (StagePic) to a new target height, e.g. a growing explosion.
         internal static void PicScale(string key, float targetH) {
-            if (cast.TryGetValue(key, out var s) && s != null && s.sprite != null)
-                s.transform.localScale = Vector3.one * (targetH / Mathf.Max(0.01f, s.sprite.bounds.size.y));
+            if (cast.TryGetValue(key, out var s) && s.Exists() && s.sprite.Exists())
+                s.SetLocalScale(Vector3.one * (targetH / Mathf.Max(0.01f, s.sprite.bounds.size.y)));
         }
         // One-shot expanding ring: prog 0..1 grows + fades, outside that range it is hidden.
         internal static void Burst(string key, float x, float y, float prog, float maxD, Color c) {
-            if (!cast.TryGetValue(key, out var s) || s == null) return;
-            if (prog <= 0f || prog >= 1f) { s.color = new Color(c.r, c.g, c.b, 0f); return; }
-            s.transform.localPosition = new Vector3(x, y, -0.12f);
-            s.transform.localScale = Vector3.one * (0.12f + maxD * prog);
-            s.color = new Color(c.r, c.g, c.b, 0.85f * (1f - prog));
+            if (!cast.TryGetValue(key, out var s) || s.Gone()) return;
+            if (prog <= 0f || prog >= 1f) { s.SetTint(new Color(c.r, c.g, c.b, 0f)); return; }
+            s.SetLocalPos(new Vector3(x, y, -0.12f));
+            s.SetLocalScale(Vector3.one * (0.12f + maxD * prog));
+            s.SetTint(new Color(c.r, c.g, c.b, 0.85f * (1f - prog)));
         }
         internal static void PutCap(string key, float x, float y) {
-            if (castTexts.TryGetValue(key, out var t) && t != null) t.transform.localPosition = new Vector3(x, y, -0.15f);
+            if (castTexts.TryGetValue(key, out var t) && t.Exists()) t.transform.SetLocalPos(new Vector3(x, y, -0.15f));
         }
         internal static void CapA(string key, float a) {
-            if (castTexts.TryGetValue(key, out var t) && t != null) { var c = t.color; t.color = new Color(c.r, c.g, c.b, a); }
+            if (castTexts.TryGetValue(key, out var t) && t.Exists()) { var c = t.color; t.color = new Color(c.r, c.g, c.b, a); }
         }
         internal static void CapText(string key, string s) {
-            if (castTexts.TryGetValue(key, out var t) && t != null && t.text != s) t.text = s;
+            if (castTexts.TryGetValue(key, out var t) && t.Exists() && t.text != s) t.text = s;
         }
 
         // ---- timing helpers: p = loop phase 0..1, Seg picks a sub-window, Move eases a path ----
@@ -1494,7 +1494,7 @@ namespace UnknownsCollection {
 
         private static void AnimateStage() {
             if (genericKind >= 0) { AnimateGeneric(); return; }
-            if (stage == null || stageRole == null) return;
+            if (stage.Gone() || stageRole == null) return;
             if (ExtraDemos.TryGetValue(stageRole, out var extra) && extra.animate != null) {
                 try { extra.animate(); } catch { }
                 return;
@@ -1948,7 +1948,7 @@ namespace UnknownsCollection {
         static class BlockMoveWhileTypingPatch {
             public static void Postfix(PlayerControl __instance, ref bool __result) {
                 try {
-                    if (__result && searchFocused && panel != null && __instance.AmOwner)
+                    if (__result && searchFocused && panel != null && __instance.Mine())
                         __result = false;
                 } catch { }
             }
@@ -1960,19 +1960,21 @@ namespace UnknownsCollection {
 
         // Under the game's chat tile (or the settings tile when chat is hidden), one tile lower: a fixed
         // screen spot sat on TOR's version text in the lobby and on the map tile in a round (User 2026-10-07).
+        private static GameObject aspectOf;
+        private static AspectPosition aspect;
         private static void FollowCornerButton(HudManager hud) {
             Transform anchor = null;
             try {
-                var chat = hud.Chat != null ? hud.Chat.chatButton : null;
-                if (chat != null && chat.gameObject.activeInHierarchy) anchor = chat.transform;
-                else if (hud.SettingsButton != null && hud.SettingsButton.activeInHierarchy) anchor = hud.SettingsButton.transform;
+                var chat = hud.Chat.Exists() ? hud.Chat.chatButton : null;
+                if (chat.Exists() && chat.IsOnInScene()) anchor = chat.transform;
+                else if (hud.SettingsButton.Exists() && hud.SettingsButton.IsOnInScene()) anchor = hud.SettingsButton.transform;
             } catch { }
-            if (anchor == null) return;
-            var ap = button.GetComponent<AspectPosition>();
-            if (ap != null) ap.enabled = false;
-            Vector3 p = anchor.position;
-            var want = new Vector3(p.x, p.y - 0.74f, button.transform.position.z);
-            if ((button.transform.position - want).sqrMagnitude > 0.0001f) button.transform.position = want;
+            if (anchor.Gone()) return;
+            if (!ReferenceEquals(aspectOf, button)) { aspectOf = button; aspect = button.GetComponent<AspectPosition>(); }
+            if (aspect.Exists() && aspect.IsUp()) aspect.enabled = false;
+            Vector3 p = anchor.WorldPos(), now = button.WorldPos();
+            var want = new Vector3(p.x, p.y - 0.74f, now.z);
+            if ((now - want).sqrMagnitude > 0.0001f) button.SetWorldPos(want);
         }
 
         [HarmonyPatch(typeof(HudManager), nameof(HudManager.Update))]
@@ -1980,35 +1982,38 @@ namespace UnknownsCollection {
             [HarmonyPriority(Priority.Low)]
             public static void Postfix(HudManager __instance) {
                 try {
-                    if (button == null) return;
+                    if (button.Gone()) return;
 
                     // The game swaps the use button for the pet button whenever nothing usable is in reach
                     // (players with a pet only), so both count, as in TOR's CustomButton.
-                    bool visible = ((__instance.UseButton != null && __instance.UseButton.isActiveAndEnabled)
-                                    || (__instance.PetButton != null && __instance.PetButton.isActiveAndEnabled))
-                                   && !MeetingHud.Instance && !ExileController.Instance;
-                    if (button.activeSelf != visible) button.SetActive(visible);
-                    if (!visible) { if (panel != null) ClosePanel(); return; }
+                    bool visible = ((__instance.UseButton.Exists() && __instance.UseButton.IsUp())
+                                    || (__instance.PetButton.Exists() && __instance.PetButton.IsUp()))
+                                   && !UCFast.MeetingUp && !UCFast.ExileUp;
+                    if (button.IsOn() != visible) button.Show(visible);
+                    if (!visible) { if (panel.Exists()) ClosePanel(); return; }
                     FollowCornerButton(__instance);
 
-                    if (panel != null && Input.GetKeyDown(KeyCode.Escape)) {
+                    if (panel.Exists() && Input.GetKeyDown(KeyCode.Escape)) {
                         if (searchFocused) searchFocused = false; // first Escape only leaves the field
                         else ClosePanel();
                         return;
                     }
 
+                    // Closed guide: the mouse only matters on a click.
+                    if (panel.Gone() && !Input.GetMouseButtonDown(0)) return;
+
                     // Mouse mapping through the SAME camera that renders (and fits) the UI layer.
                     var cam = FitCamera(button.layer);
-                    if (cam == null) return;
+                    if (cam.Gone()) return;
                     Vector3 world = cam.ScreenToWorldPoint(Input.mousePosition);
 
                     // Hover highlight for role rows (and keep the selected row lit). All hit tests
                     // run in panel-LOCAL space: InverseTransformPoint divides the panel's camera-fit
                     // scale out, so the design-unit extents (h.w/h.h) stay valid at any zoom.
                     Vector3 local = Vector3.zero;
-                    if (panel != null) {
+                    if (panel.Exists()) {
                         ApplyCameraFit(panel); // keep centred + scaled even if the camera changes
-                        if (stage != null) { stageT += Time.deltaTime; if (!UCHelp3D.Tick(stage)) AnimateStage(); }
+                        if (stage.Exists()) { stageT += Time.deltaTime; if (!UCHelp3D.Tick(stage)) AnimateStage(); }
 
                         // live search: type to filter, backspace to delete - but ONLY while the
                         // field is focused (clicked); otherwise the keys stay with the game so
@@ -2032,7 +2037,7 @@ namespace UnknownsCollection {
                             int next = Mathf.Clamp(scrollLines - (int)Mathf.Sign(wheel) * 2, 0, maxScroll);
                             if (next != scrollLines) { scrollLines = next; BuildList(); }
                         }
-                        if (searchLabel != null) {
+                        if (searchLabel.Exists()) {
                             bool blink = searchFocused && Mathf.Repeat(Time.unscaledTime, 1f) < 0.55f;
                             searchLabel.text = T("uc.helpui.search") + ": " + searchQuery + (blink ? "_" : " ");
                             // dimmed while unfocused so "click first, then type" is readable at a glance
@@ -2040,12 +2045,12 @@ namespace UnknownsCollection {
                         }
                         local = panel.transform.InverseTransformPoint(world);
                         foreach (var h in hits) {
-                            if (h?.hover == null || h.anchor == null) continue;
-                            bool over = Mathf.Abs(local.x - h.anchor.localPosition.x) < h.w / 2f
-                                        && Mathf.Abs(local.y - h.anchor.localPosition.y) < h.h / 2f;
+                            if ((h?.hover).Gone() || h.anchor.Gone()) continue;
+                            bool over = Mathf.Abs(local.x - h.anchor.LocalPos().x) < h.w / 2f
+                                        && Mathf.Abs(local.y - h.anchor.LocalPos().y) < h.h / 2f;
                             bool isSelected = h.entry != null && h.entry == selected;
                             // rows are dark fields: lighter under the mouse, teal when selected
-                            h.hover.color = isSelected ? FieldSel : over ? FieldHover : CardBg;
+                            h.hover.SetTint(isSelected ? FieldSel : over ? FieldHover : CardBg);
                         }
                     }
 
@@ -2058,16 +2063,16 @@ namespace UnknownsCollection {
 
                     // The "?" button is NOT scaled (AspectPosition-anchored), so its test stays in
                     // world space.
-                    Vector3 bp = button.transform.position;
+                    Vector3 bp = button.WorldPos();
                     if (Mathf.Abs(world.x - bp.x) < 0.35f && Mathf.Abs(world.y - bp.y) < 0.35f) {
                         TogglePanel();
                         return;
                     }
 
-                    if (panel == null) return;
+                    if (panel.Gone()) return;
                     foreach (var h in new List<HitBox>(hits)) {
-                        if (h?.anchor == null) continue;
-                        Vector3 c = h.anchor.localPosition;
+                        if ((h?.anchor).Gone()) continue;
+                        Vector3 c = h.anchor.LocalPos();
                         if (Mathf.Abs(local.x - c.x) < h.w / 2f && Mathf.Abs(local.y - c.y) < h.h / 2f) {
                             h.onClick?.Invoke();
                             return;

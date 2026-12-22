@@ -67,7 +67,7 @@ namespace UnknownsCollection {
         private static void TickSharePulse() {
             // Only while the lights are out: with normal light the share adds nothing, and the chime
             // and vignette at every line-of-sight edge just pointed at the Beacon (audit 04.10.).
-            bool sharing = Beacon.LocalGetsShare() && LightsSabotageActive();
+            bool sharing = LightsSabotageActive() && Beacon.LocalGetsShare();
             if (sharing && !wasSharing) UCAssets.PlayBeaconShare();
             wasSharing = sharing;
 
@@ -77,12 +77,12 @@ namespace UnknownsCollection {
             shareAlpha = Mathf.MoveTowards(shareAlpha, target, Time.deltaTime * rate);
 
             if (shareAlpha <= 0.001f) {
-                if (vignetteGo != null) vignetteGo.SetActive(false);
+                if (vignetteGo.Exists()) vignetteGo.Show(false);
                 return;
             }
             EnsureVignette();
-            if (vignetteGo == null || vignetteImg == null) return;
-            vignetteGo.SetActive(true);
+            if (vignetteGo.Gone() || vignetteImg.Gone()) return;
+            vignetteGo.Show(true);
             // Slow living pulse while fully active, so it reads as an ongoing state rather than a
             // static tint.
             float pulse = sharing ? 0.85f + 0.15f * Mathf.Sin(Time.time * 2.2f) : 1f;
@@ -91,7 +91,7 @@ namespace UnknownsCollection {
         }
 
         private static void EnsureVignette() {
-            if (vignetteGo != null) return;
+            if (vignetteGo.Exists()) return;
             var hud = HudManager.Instance;
             if (hud == null) return;
             try {
@@ -141,7 +141,7 @@ namespace UnknownsCollection {
                     alpha *= alpha;
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                 }
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
             vignetteTex = tex;
             return vignetteTex;
@@ -154,19 +154,19 @@ namespace UnknownsCollection {
         private static void TickStatusBadge() {
             bool show = Beacon.IsLocalBeacon() && LightsSabotageActive();
             if (!show) {
-                if (badgeText != null) badgeText.gameObject.SetActive(false);
+                if (badgeText.Exists()) badgeText.Show(false);
                 return;
             }
             EnsureBadge();
-            if (badgeText == null) return;
-            badgeText.gameObject.SetActive(true);
+            if (badgeText.Gone()) return;
+            badgeText.Show(true);
             badgeText.text = UCLocalization.Tr("uc.ui.beacon.status_badge"); // re-applied each tick so a language switch mid-round is picked up
             float pulse = 0.7f + 0.3f * Mathf.Sin(Time.time * 3f);
             badgeText.color = new Color(Beacon.Color.r, Beacon.Color.g, Beacon.Color.b, pulse);
         }
 
         private static void EnsureBadge() {
-            if (badgeText != null) return;
+            if (badgeText.Exists()) return;
             var hud = HudManager.Instance;
             if (hud == null) return;
             var go = new GameObject("BeaconStatusBadge");
@@ -186,7 +186,7 @@ namespace UnknownsCollection {
         private static bool LightsSabotageActive() {
             try {
                 var ship = MapUtilities.CachedShipStatus;
-                if (ship == null || ship.Systems == null) return false;
+                if (ship.Gone() || ship.Systems == null) return false;
                 if (!ship.Systems.TryGetValue(SystemTypes.Electrical, out ISystemType sys) || sys == null) return false;
                 var sw = sys.TryCast<SwitchSystem>();
                 return sw != null && sw.IsActive;

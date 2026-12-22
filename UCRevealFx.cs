@@ -81,12 +81,13 @@ namespace UnknownsCollection {
         }
 
         private static void Tick() {
+            if (effects.Count == 0) return;
             try {
                 float now = Time.time;
                 for (int i = effects.Count - 1; i >= 0; i--) {
                     var e = effects[i];
-                    if (e.go == null || now - e.start >= e.life) {
-                        if (e.go != null) UnityEngine.Object.Destroy(e.go);
+                    if (e.go.Gone() || now - e.start >= e.life) {
+                        if (e.go.Exists()) UnityEngine.Object.Destroy(e.go);
                         effects.RemoveAt(i);
                         continue;
                     }
@@ -111,7 +112,7 @@ namespace UnknownsCollection {
         private static void Animate(Effect e, float t) {
             for (int i = 0; i < e.parts.Length; i++) {
                 var sr = e.parts[i];
-                if (sr == null) continue;
+                if (sr.Gone()) continue;
                 float u = Hash(e.seed + i);
                 float v = Hash(e.seed + i * 7 + 3);
                 float ang = u * Mathf.PI * 2f;
@@ -121,18 +122,18 @@ namespace UnknownsCollection {
                 float r = 0.10f + ease * (0.55f + 0.35f * v);
                 var pos = new Vector3(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r, 0f);
                 pos.y += ease * 0.35f; // gentle buoyant drift
-                sr.transform.localPosition = pos;
+                sr.SetLocalPos(pos);
 
                 if (isStreak) {
                     sr.transform.localRotation = Quaternion.Euler(0, 0, ang * Mathf.Rad2Deg);
-                    sr.transform.localScale = new Vector3(0.30f * (1f - t * 0.5f), 0.08f, 1f);
+                    sr.SetLocalScale(new Vector3(0.30f * (1f - t * 0.5f), 0.08f, 1f));
                 } else {
-                    sr.transform.localScale = Vector3.one * (0.22f + 0.16f * v) * (1f - t * 0.4f);
+                    sr.SetLocalScale(Vector3.one * (0.22f + 0.16f * v) * (1f - t * 0.4f));
                 }
 
                 float alpha = (1f - ease) * 0.9f;
-                sr.color = Tint(Color.Lerp(White, Gold, v), alpha);
-                if (!isStreak && i % 5 == 0) sr.color = Tint(White, Mathf.Clamp01(1f - t * 3f)); // brief core flash
+                sr.SetTint(Tint(Color.Lerp(White, Gold, v), alpha));
+                if (!isStreak && i % 5 == 0) sr.SetTint(Tint(White, Mathf.Clamp01(1f - t * 3f))); // brief core flash
             }
         }
 

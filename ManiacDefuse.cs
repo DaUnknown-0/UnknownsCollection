@@ -241,16 +241,16 @@ namespace UnknownsCollection {
         }
 
         private static void Tick() {
-            var me = PlayerControl.LocalPlayer;
-            var hud = MeetingHud.Instance;
-            if (panel == null || me == null || me.Data == null || me.Data.IsDead) { Close(); return; }   // guessed: nothing left to defuse
+            var me = UCFast.Me;
+            var hud = UCFast.Meeting;
+            if (panel.Gone() || me.Gone() || me.Info().Gone() || me.Info().IsDead) { Close(); return; }   // guessed: nothing left to defuse
             // in the lobby (gag) there is no vote: only the puzzle's own timer counts
-            bool votingOver = !lobbyGag && (hud == null || hud.state == MeetingHud.VoteStates.Results
+            bool votingOver = !lobbyGag && (hud.Gone() || hud.state == MeetingHud.VoteStates.Results
                               || hud.state == MeetingHud.VoteStates.Proceeding);
             if (Running && votingOver) Lose();
             ApplyCameraFit(panel);
             if (!Running) {
-                if (Time.time >= closeAt || (!lobbyGag && hud == null)) Close();
+                if (Time.time >= closeAt || (!lobbyGag && hud.Gone())) Close();
                 return;
             }
             if (BugCrashScreen.Active) return;   // the Bug's crash covers the screen: the clock waits
@@ -260,10 +260,10 @@ namespace UnknownsCollection {
             int secs = Mathf.CeilToInt(timeLeft);
             timerText.text = $"{secs / 60}:{secs % 60:00}";
             timerText.color = timeLeft > 10f || Mathf.Repeat(Time.time, 0.5f) < 0.3f ? Color.white : Bad;
-            if (led != null) led.color = Mathf.Repeat(Time.time, timeLeft > 10f ? 1f : 0.35f) < 0.15f ? Bad : new Color(0.35f, 0.08f, 0.06f);
+            if (led.Exists()) led.SetTint(Mathf.Repeat(Time.time, timeLeft > 10f ? 1f : 0.35f) < 0.15f ? Bad : new Color(0.35f, 0.08f, 0.06f));
 
             var cam = FitCamera(panel.layer);
-            Vector3 local = cam != null
+            Vector3 local = cam.Exists()
                 ? panel.transform.InverseTransformPoint(cam.ScreenToWorldPoint(Input.mousePosition))
                 : new Vector3(99f, 99f, 0f);
             if (phase == Phase.Wires) TickWires(local);
@@ -275,12 +275,12 @@ namespace UnknownsCollection {
             for (int i = 0; i < WireCount; i++)
                 if (Mathf.Abs(local.x - BoxX) < WireLen / 2f + 0.15f && Mathf.Abs(local.y - WireY(i)) < 0.2f) { over = i; break; }
             for (int i = 0; i < WireCount; i++)
-                if (hover[i] != null) hover[i].color = new Color(1f, 1f, 1f, i == over && !wireCut[i] ? 0.13f : 0f);
+                if (hover[i].Exists()) hover[i].SetTint(new Color(1f, 1f, 1f, i == over && !wireCut[i] ? 0.13f : 0f));
             if (Time.time < armedAt || over < 0 || wireCut[over] || !Input.GetMouseButtonDown(0)) return;
 
             wireCut[over] = true;
             RefreshWire(over);
-            try { UCAssets.PlayTrapSnap(PlayerControl.LocalPlayer.GetTruePosition(), UCAssets.VolSoft); } catch { }
+            try { UCAssets.PlayTrapSnap(UCFast.Me.TruePos(), UCAssets.VolSoft); } catch { }
             if (over == answer) {
                 UCAssets.PlaySaboteurScanHit();
                 StartNeedle(0);
@@ -320,7 +320,7 @@ namespace UnknownsCollection {
 
         private static void TickNeedle() {
             float t = Mathf.PingPong((Time.time + needleOffset) * needleSpeed, 1f);
-            if (needle != null) needle.transform.localPosition = new Vector3(GaugeX(t), BoxY, -0.05f);
+            if (needle.Exists()) needle.SetLocalPos(new Vector3(GaugeX(t), BoxY, -0.05f));
             if (Time.time < armedAt || !ActionDown()) return;
             if (Mathf.Abs(t - zoneCenter) <= zoneHalf) {
                 UCAssets.PlaySaboteurScanHit();
@@ -338,7 +338,7 @@ namespace UnknownsCollection {
         // Click anywhere, or Space / E / Enter while the chat does not own the keyboard.
         private static bool ActionDown() {
             if (Input.GetMouseButtonDown(0)) return true;
-            try { var chat = HudManager.Instance?.Chat; if (chat != null && chat.IsOpenOrOpening) return false; } catch { }
+            try { var chat = UCFast.Hud?.Chat; if (chat.Exists() && chat.IsOpenOrOpening) return false; } catch { }
             return Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.E)
                    || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
         }
@@ -434,16 +434,16 @@ namespace UnknownsCollection {
         }
 
         private static void RefreshWire(int i) {
-            if (wireL[i] == null || wireR[i] == null) return;
+            if (wireL[i].Gone() || wireR[i].Gone()) return;
             float y = WireY(i), half = WireLen / 2f;
             bool cut = wireCut[i];
             float len = cut ? half - 0.22f : half;
             Color c = WireColors[wireColor[i]];
             if (cut) c = new Color(c.r * 0.5f, c.g * 0.5f, c.b * 0.5f, 1f);
-            wireL[i].transform.localPosition = new Vector3(BoxX - half + len / 2f, y, -0.04f);
-            wireR[i].transform.localPosition = new Vector3(BoxX + half - len / 2f, y, -0.04f);
-            wireL[i].transform.localScale = wireR[i].transform.localScale = new Vector3(len, 0.13f, 1f);
-            wireL[i].color = wireR[i].color = c;
+            wireL[i].SetLocalPos(new Vector3(BoxX - half + len / 2f, y, -0.04f));
+            wireR[i].SetLocalPos(new Vector3(BoxX + half - len / 2f, y, -0.04f));
+            wireL[i].SetLocalScale(wireR[i].transform.localScale = new Vector3(len, 0.13f, 1f));
+            wireL[i].SetTint(wireR[i].color = c);
         }
 
         private static void ShowWires(bool on) {
@@ -469,32 +469,32 @@ namespace UnknownsCollection {
         // ---- camera fit (see GamblerUI / UCHelpMenu: the HUD renders through "UI Camera", not Camera.main) ----
         private static Camera fitCam;
         private static Camera FitCamera(int layer) {
-            if (fitCam != null && fitCam.isActiveAndEnabled && (fitCam.cullingMask & (1 << layer)) != 0)
+            if (fitCam.Exists() && fitCam.IsUp() && (fitCam.cullingMask & (1 << layer)) != 0)
                 return fitCam;
             fitCam = null;
             foreach (var c in Camera.allCameras)
-                if (c != null && c.gameObject.name == "UI Camera" && (c.cullingMask & (1 << layer)) != 0) { fitCam = c; break; }
-            if (fitCam == null)
+                if (c.Exists() && c.gameObject.name == "UI Camera" && (c.cullingMask & (1 << layer)) != 0) { fitCam = c; break; }
+            if (fitCam.Gone())
                 foreach (var c in Camera.allCameras)
-                    if (c != null && c != Camera.main && (c.cullingMask & (1 << layer)) != 0) { fitCam = c; break; }
-            if (fitCam == null) fitCam = Camera.main;
+                    if (c.Exists() && !UCFast.Same(c, Camera.main) && (c.cullingMask & (1 << layer)) != 0) { fitCam = c; break; }
+            if (fitCam.Gone()) fitCam = Camera.main;
             return fitCam;
         }
 
         private static void ApplyCameraFit(GameObject go) {
-            if (go == null) return;
+            if (go.Gone()) return;
             var cam = FitCamera(go.layer);
-            if (cam == null) return;
+            if (cam.Gone()) return;
             Vector3 bl = cam.ScreenToWorldPoint(new Vector3(0f, 0f, 10f));
             Vector3 tr = cam.ScreenToWorldPoint(new Vector3(Screen.width, Screen.height, 10f));
             float visW = Mathf.Abs(tr.x - bl.x), visH = Mathf.Abs(tr.y - bl.y);
             if (visW < 0.01f || visH < 0.01f) return;
             float scale = Mathf.Min(visH / (DesignOrtho * 2f), visW * 0.98f / PanelW);
-            float parentScale = go.transform.parent != null ? go.transform.parent.lossyScale.x : 1f;
+            float parentScale = go.transform.parent.Exists() ? go.transform.parent.lossyScale.x : 1f;
             if (parentScale < 0.0001f) parentScale = 1f;
-            go.transform.localScale = Vector3.one * (scale / parentScale);
-            var p = go.transform.position;
-            go.transform.position = new Vector3((bl.x + tr.x) / 2f, (bl.y + tr.y) / 2f, p.z);
+            go.SetLocalScale(Vector3.one * (scale / parentScale));
+            var p = go.WorldPos();
+            go.SetWorldPos(new Vector3((bl.x + tr.x) / 2f, (bl.y + tr.y) / 2f, p.z));
         }
 
         // ---- primitives ----
@@ -503,7 +503,7 @@ namespace UnknownsCollection {
             if (whiteSprite != null) return whiteSprite;
             var tex = new Texture2D(1, 1, TextureFormat.ARGB32, false);
             tex.SetPixel(0, 0, Color.white);
-            tex.Apply();
+            tex.Apply(false, true);
             tex.hideFlags |= HideFlags.HideAndDontSave;
             whiteSprite = Sprite.Create(tex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
             whiteSprite.hideFlags |= HideFlags.HideAndDontSave;

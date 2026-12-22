@@ -103,7 +103,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Pelican {
         // ---- Theme ----
-        public static readonly Color Color = new Color(0.16f, 0.78f, 0.74f); // pelican teal
+        public static readonly UnityEngine.Color Color = new Color(0.16f, 0.78f, 0.74f); // pelican teal
 
         // ---- Options (1544-1549) ----
         public static CustomOption SpawnRate;          // 1544 (header, rates)
@@ -233,25 +233,23 @@ namespace UnknownsCollection {
         // ====================================================================
         // Helpers
         // ====================================================================
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
 
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool InMeeting() => UCFast.InMeeting;
 
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
 
         private static int AliveCount() {
             int n = 0;
-            foreach (var p in PlayerControl.AllPlayerControls) if (IsAlive(p)) n++;
+            foreach (var p in UCFast.Players) if (IsAlive(p)) n++;
             return n;
         }
 
         public static bool IsLocalPelican() =>
-            active && pelican != null && PlayerControl.LocalPlayer != null
-            && pelican.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(pelican);
 
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+        private static bool AmHost() => UCFast.AmHost;
 
         private static float HuntSeconds() => HuntCountdown != null ? HuntCountdown.getFloat() : 60f;
         private static float CooldownValue() => SwallowCooldown != null ? SwallowCooldown.getFloat() : 27.5f;
@@ -291,7 +289,7 @@ namespace UnknownsCollection {
         private static float ClipLength(string name, float fallback) {
             try {
                 var c = UCAssets.GetClipByName(name);
-                return c != null && c.length > 0.1f ? c.length : fallback;
+                return c.Exists() && c.length > 0.1f ? c.length : fallback;
             } catch { return fallback; }
         }
 
@@ -553,8 +551,8 @@ namespace UnknownsCollection {
                     swallowButton = new TheOtherRoles.Objects.CustomButton(
                         OnSwallowClick,
                         () => active && IsLocalPelican()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => currentTarget != null && PlayerControl.LocalPlayer.CanMove,
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => currentTarget.Exists() && UCFast.Me.CanMove,
                         () => { if (swallowButton != null) swallowButton.Timer = swallowButton.MaxTimer; },
                         sprite,
                         // The slot every non-Impostor killer in TOR uses (Jackal/Sidekick,
@@ -600,12 +598,12 @@ namespace UnknownsCollection {
                     // belly before the next meeting digests it (audit 04.10.). Disconnects are synced,
                     // every client releases from the same inputs.
                     if (active && (swallowed.Count > 0 || swallowedBodies.Count > 0)
-                        && (pelican == null || pelican.Data == null || pelican.Data.Disconnected) && !InMeeting())
+                        && (pelican.Gone() || pelican.Info().Gone() || pelican.Info().Disconnected) && !InMeeting())
                         ReleaseAll(lastPelicanPos);
-                    if (active && pelican != null && pelican.Data != null && !pelican.Data.Disconnected && !pelican.Data.IsDead)
-                        lastPelicanPos = pelican.GetTruePosition();
+                    if (active && pelican.Exists() && pelican.Info().Exists() && !pelican.Info().Disconnected && !pelican.Info().IsDead)
+                        lastPelicanPos = pelican.TruePos();
 
-                    if (!active || pelican == null) { PelicanHud.HideAll(); return; }
+                    if (!active || pelican.Gone()) { PelicanHud.HideAll(); return; }
 
                     RetryPendingHides();
                     TickHunt();
@@ -641,8 +639,8 @@ namespace UnknownsCollection {
         // itself) and still on the swallow list (digestion at the first meeting clears it for good).
         public static bool LocalIsSwallowed() {
             try {
-                var me = PlayerControl.LocalPlayer;
-                if (!active || me == null || me.Data == null || !me.Data.IsDead) return false;
+                var me = UCFast.Me;
+                if (!active || me.Gone() || me.Info().Gone() || !me.Info().IsDead) return false;
                 return swallowed.Contains(me.PlayerId);
             } catch {
                 return false;
@@ -651,7 +649,8 @@ namespace UnknownsCollection {
 
         private static void TickBelly() {
             bool inBelly = LocalIsSwallowed();
-            var me = PlayerControl.LocalPlayer;
+            if (!inBelly && !bellyInfoHidden && !bellyCamera && !bellyLocked) return;   // nothing to hold, nothing to undo
+            var me = UCFast.Me;
 
             // 1. No role information. TOR reads these three flags in every place where it decides what a
             //    ghost may see (Helpers.shouldShowGhostInfo:232, the name plates in
@@ -666,24 +665,24 @@ namespace UnknownsCollection {
             }
 
             var hud = FastDestroyableSingleton<HudManager>.Instance;
-            var cam = hud != null ? hud.PlayerCam : null;
+            var cam = hud.Exists() ? hud.PlayerCam : null;
 
             // 2. Spectate the bird. Re-applied every frame on purpose: AU re-targets the camera itself
             //    (meeting, exile, respawn), and this has to win right after it does.
-            if (cam != null) {
-                if (inBelly && pelican != null && pelican.Data != null && !pelican.Data.Disconnected) {
-                    if (cam.Target != pelican) cam.SetTarget(pelican);
+            if (cam.Exists()) {
+                if (inBelly && pelican.Exists() && pelican.Info().Exists() && !pelican.Info().Disconnected) {
+                    if (!UCFast.Same(cam.Target, pelican)) cam.SetTarget(pelican);
                     bellyCamera = true;
                 } else if (bellyCamera) {
                     bellyCamera = false;
-                    if (me != null) cam.SetTarget(me);
+                    if (me.Exists()) cam.SetTarget(me);
                 }
             }
 
             // 3. Nobody walks around inside a stomach. `moveable` is never touched during a meeting: AU
             //    owns it there, and handing movement back mid-vote is exactly the kind of release the
             //    Saboteur's traps had to learn to avoid.
-            if (InMeeting() || me == null) return;
+            if (InMeeting() || me.Gone()) return;
             if (inBelly) {
                 bellyLocked = true;
                 if (me.moveable) me.moveable = false;
@@ -745,7 +744,7 @@ namespace UnknownsCollection {
                 var me = PlayerControl.LocalPlayer;
                 if (bellyCamera) {
                     bellyCamera = false;
-                    var hud = FastDestroyableSingleton<HudManager>.Instance;
+                    var hud = UCFast.Hud;   // may run without a HUD (Instance would build an empty one)
                     if (hud != null && hud.PlayerCam != null && me != null) hud.PlayerCam.SetTarget(me);
                 }
                 if (bellyLocked) {
@@ -778,7 +777,7 @@ namespace UnknownsCollection {
             // tell of where the Pelican is. This is the counterplay to the hunt's total lockdown.
             if (huntActive && !InMeeting() && Time.time >= nextCall) {
                 nextCall = Time.time + CallInterval;
-                try { UCAssets.PlayPelicanCallAt(pelican.GetTruePosition()); } catch { }
+                try { UCAssets.PlayPelicanCallAt(pelican.TruePos()); } catch { }
             }
         }
 
@@ -814,8 +813,8 @@ namespace UnknownsCollection {
                     swallowedNamesCacheVersion = swallowedVersion;
                     swallowedNamesCache.Clear();
                     foreach (var id in swallowed) {
-                        var p = Helpers.playerById(id);
-                        swallowedNamesCache.Add(p?.Data?.PlayerName ?? id.ToString());
+                        var p = UCFast.Player(id);
+                        swallowedNamesCache.Add(p?.Info()?.PlayerName ?? id.ToString());
                     }
                 }
                 PelicanHud.ShowBelly(swallowedNamesCache, swallowedVersion);
@@ -830,7 +829,7 @@ namespace UnknownsCollection {
             if (!huntActive) {
                 // Trigger: exactly two players alive and one of them is the Pelican.
                 if (IsAlive(pelican) && AliveCount() == 2 && !InMeeting()
-                    && AmongUsClient.Instance.IsGameStarted) {
+                    && UCFast.Client.IsGameStarted) {
                     SendStartHunt(HuntSeconds());
                 }
                 return;
@@ -859,7 +858,7 @@ namespace UnknownsCollection {
             if (!active || winOutro) return;
             if (AliveCount() >= 2) { sawMultipleAlive = true; return; }
             if (!sawMultipleAlive || !IsAlive(pelican)) return;
-            if (AmongUsClient.Instance == null || !AmongUsClient.Instance.IsGameStarted) return;
+            if (UCFast.Client.Gone() || !UCFast.Client.IsGameStarted) return;
             winOutro = true;
             huntActive = false;                       // the countdown is moot, the outro takes over
             PelicanHud.HideHunt();
@@ -887,7 +886,7 @@ namespace UnknownsCollection {
             if (swallowButton != null) swallowButton.MaxTimer = CooldownValue();
             if (!IsAlive(pelican) || InMeeting()) { currentTarget = null; return; }
             currentTarget = PlayerControlFixedUpdatePatch.setTarget();
-            if (currentTarget != null)
+            if (currentTarget.Exists())
                 PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, Color);
         }
 
@@ -985,7 +984,7 @@ namespace UnknownsCollection {
             }
         }
 
-        private static void RemoveLast(List<Vector3> list, Vector3 at) {
+        private static void RemoveLast(List<UnityEngine.Vector3> list, Vector3 at) {
             if (list == null) return;
             for (int i = list.Count - 1; i >= 0; i--)
                 if ((list[i] - at).sqrMagnitude < 0.0001f) { list.RemoveAt(i); return; }
@@ -1138,14 +1137,14 @@ namespace UnknownsCollection {
             public static void Postfix(VitalsMinigame __instance) {
                 try {
                     if (!active || swallowed.Count == 0) return;
-                    if (__instance == null || __instance.vitals == null) return;
+                    if (__instance.Gone() || __instance.vitals == null) return;
                     foreach (var panel in __instance.vitals) {
-                        if (panel == null || !panel.IsDead) continue;
-                        if (panel.PlayerInfo == null || panel.PlayerInfo.Disconnected) continue;
+                        if (panel.Gone() || !panel.IsDead) continue;
+                        if (panel.PlayerInfo.Gone() || panel.PlayerInfo.Disconnected) continue;
                         if (!swallowed.Contains(panel.PlayerInfo.PlayerId)) continue;
                         panel.SetAlive();
                         var prefab = __instance.PanelPrefab;
-                        if (prefab != null && prefab.Background != null && panel.Background != null)
+                        if (prefab.Exists() && prefab.Background.Exists() && panel.Background.Exists())
                             panel.Background.sprite = prefab.Background.sprite;
                     }
                 } catch (Exception e) {
@@ -1258,11 +1257,11 @@ namespace UnknownsCollection {
         static class EmergencyBlockPatch {
             public static void Postfix(EmergencyMinigame __instance) {
                 try {
-                    if (!HuntRestrictionsActive() || __instance == null) return;
+                    if (!HuntRestrictionsActive() || __instance.Gone()) return;
                     __instance.StatusText.text = UCLocalization.Tr("uc.ui.pelican.hunt_no_meeting");
                     __instance.NumberText.text = string.Empty;
-                    __instance.ClosedLid.gameObject.SetActive(true);
-                    __instance.OpenLid.gameObject.SetActive(false);
+                    __instance.ClosedLid.Show(true);
+                    __instance.OpenLid.Show(false);
                     __instance.ButtonActive = false;
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogWarning($"[Pelican] emergency block failed: {e.Message}");
@@ -1508,7 +1507,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || pelican == null || p == null || p != pelican || __result == null) return;
+                    if (!active || pelican.Gone() || p.Gone() || !UCFast.Same(p, pelican) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) {

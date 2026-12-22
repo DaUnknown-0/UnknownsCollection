@@ -83,7 +83,7 @@ namespace UnknownsCollection {
         }
 
         // ---- Theme ----
-        public static readonly Color Color = new Color(0.85f, 0.45f, 0.85f); // purple
+        public static readonly UnityEngine.Color Color = new Color(0.85f, 0.45f, 0.85f); // purple
 
         // ---- Options (IDs 1520-1524) ----
         public static CustomOption SpawnRate;
@@ -179,14 +179,13 @@ namespace UnknownsCollection {
         }
 
         private static bool CopycatIsAlive() =>
-            active && copycat != null && copycat.Data != null && !copycat.Data.IsDead && !copycat.Data.Disconnected;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+            active && copycat.Exists() && copycat.Info().Exists() && !copycat.Info().IsDead && !copycat.Info().Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
+        private static bool InMeeting() => UCFast.InMeeting;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalCopycat() =>
-            copycat != null && PlayerControl.LocalPlayer != null && copycat.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            UCFast.IsMe(copycat);
 
         private static int MaxAbilities() =>
             MaxAbilitiesStored != null ? Mathf.RoundToInt(MaxAbilitiesStored.getFloat()) : 3;
@@ -387,7 +386,7 @@ namespace UnknownsCollection {
         // Restore the Copycat's own look. Camouflage and Morph can overlap, so if the other effect is
         // still running we re-apply it instead of falling back to the default outfit.
         private static void RestoreLook() {
-            if (copycat == null) return;
+            if (copycat.Gone()) return;
             if (camouflaged) { copycat.setLook("", 6, "", "", "", ""); return; }
             if (isMorphed) {
                 var t = Helpers.playerById(morphTargetId);
@@ -412,19 +411,19 @@ namespace UnknownsCollection {
             [HarmonyPriority(Priority.Low)]
             public static void Postfix() {
                 try {
-                    if (MeetingHud.Instance != null || (!camouflaged && !isMorphed)) return;
+                    if (UCFast.MeetingUp || (!camouflaged && !isMorphed)) return;
                     if (Helpers.MushroomSabotageActive() || Camouflager.camouflageTimer > 0f) return;   // TOR already blanks
                     if (camouflaged) {
-                        foreach (PlayerControl p in PlayerControl.AllPlayerControls) {
-                            var t = p != null && p.cosmetics != null ? p.cosmetics.nameText : null;
-                            if (t != null && t.text != "") t.text = "";
+                        foreach (PlayerControl p in UCFast.Players) {
+                            var t = p.Exists() && p.cosmetics.Exists() ? p.cosmetics.nameText : null;
+                            if (t.Exists() && t.text != "") t.text = "";
                         }
                         return;
                     }
-                    var target = Helpers.playerById(morphTargetId);
-                    var tag = copycat != null && copycat.cosmetics != null ? copycat.cosmetics.nameText : null;
-                    if (target == null || target.Data == null || tag == null) return;
-                    string want = Helpers.hidePlayerName(PlayerControl.LocalPlayer, copycat) ? "" : target.Data.PlayerName;
+                    var target = UCFast.Player(morphTargetId);
+                    var tag = copycat.Exists() && copycat.cosmetics.Exists() ? copycat.cosmetics.nameText : null;
+                    if (target.Gone() || target.Info().Gone() || tag.Gone()) return;
+                    string want = Helpers.hidePlayerName(UCFast.Me, copycat) ? "" : target.Info().PlayerName;
                     if (tag.text != want) tag.text = want;
                 } catch { }
             }
@@ -864,7 +863,7 @@ namespace UnknownsCollection {
         static class HudUpdatePatch {
             public static void Postfix() {
                 try {
-                    if (!active || copycat == null) return;
+                    if (!active || copycat.Gone()) return;
 
                     // Time out effects on EVERY client (each ends its own copy so cosmetics/shield stay
                     // consistent - the start RPC set the end time on all of them).
@@ -881,8 +880,8 @@ namespace UnknownsCollection {
                         // Braces matter: without them the else bound to the inner "if (player != null)"
                         // and the morph was never reapplied after a real camouflage ended.
                         if (camouflaged) {
-                            foreach (PlayerControl player in PlayerControl.AllPlayerControls)
-                                if (player != null) player.setLook("", 6, "", "", "", "");
+                            foreach (PlayerControl player in UCFast.Players)
+                                if (player.Exists()) player.setLook("", 6, "", "", "", "");
                         } else if (isMorphed) {
                             RestoreLook();
                         }
@@ -904,9 +903,9 @@ namespace UnknownsCollection {
                     bool wantMorph = learnedAbilities.Contains(Ability.Morphling);
                     if (!wantShoot && !wantMorph) return;
 
-                    foreach (var p in PlayerControl.AllPlayerControls) {
-                        if (p == null || !IsAlive(p) || p.PlayerId == copycat.PlayerId || p.inVent) continue;
-                        Vector2 from = copycat.GetTruePosition(), diff = p.GetTruePosition() - from;
+                    foreach (var p in UCFast.Players) {
+                        if (p.Gone() || !IsAlive(p) || p.PlayerId == copycat.PlayerId || p.inVent) continue;
+                        Vector2 from = copycat.TruePos(), diff = p.TruePos() - from;
                         float d = diff.magnitude;
                         if (d > 0.01f && PhysicsHelpers.AnyNonTriggersBetween(from, diff / d, d, Constants.ShipAndObjectsMask)) continue;
                         if (wantShoot && d < closestShoot) { closestShoot = d; currentTarget = p; }
@@ -1016,10 +1015,10 @@ namespace UnknownsCollection {
 
         private static bool IsAbilityAvailable(Ability ability) {
             if (!IsAbilityVisible(ability)) return false;
-            if (PlayerControl.LocalPlayer == null || !PlayerControl.LocalPlayer.CanMove || InMeeting()) return false;
+            if (UCFast.Me.Gone() || !UCFast.Me.CanMove || InMeeting()) return false;
             return ability switch {
-                Ability.Shoot => currentTarget != null,
-                Ability.Morphling => currentMorphTarget != null && !isMorphed,
+                Ability.Shoot => currentTarget.Exists(),
+                Ability.Morphling => currentMorphTarget.Exists() && !isMorphed,
                 Ability.Camouflage => !camouflaged,
                 Ability.Shield => !shielded,
                 _ => true
@@ -1107,7 +1106,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || copycat == null || p == null || p != copycat || __result == null) return;
+                    if (!active || copycat.Gone() || p.Gone() || !UCFast.Same(p, copycat) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) {

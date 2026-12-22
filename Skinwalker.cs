@@ -37,7 +37,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsCollection {
     public static class Skinwalker {
-        public static readonly Color Color = Palette.ImpostorRed;
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed;
 
         // ---- Options (IDs 1757-1760) ----
         public static CustomOption SpawnRate;
@@ -83,16 +83,16 @@ namespace UnknownsCollection {
 
         // ---- queries (Giant) ----
         public static bool IsDisguised(PlayerControl p) =>
-            active && skinwalker != null && p != null && p.PlayerId == skinwalker.PlayerId && wornId != byte.MaxValue;
+            active && skinwalker.Exists() && p.Exists() && p.PlayerId == skinwalker.PlayerId && wornId != byte.MaxValue;
         public static bool WearsSkinOf(PlayerControl p, byte ownerId) => IsDisguised(p) && wornId == ownerId;
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool InMeeting() => UCFast.InMeeting;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalSkinwalker() =>
-            active && skinwalker != null && PlayerControl.LocalPlayer != null && skinwalker.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(skinwalker);
         private static float WindowSeconds => Window?.getFloat() ?? 10f;
 
         // ---- RPC ----
@@ -169,11 +169,11 @@ namespace UnknownsCollection {
         }
 
         private static void ApplyLook() {
-            if (skinwalker == null || wornId == byte.MaxValue || LookBlocked()) return;
-            var v = Helpers.playerById(wornId);
-            if (v == null || v.Data == null) return;
-            var o = v.Data.DefaultOutfit;
-            skinwalker.setLook(v.Data.PlayerName, o.ColorId, o.HatId, o.VisorId, o.SkinId, o.PetId);
+            if (skinwalker.Gone() || wornId == byte.MaxValue || LookBlocked()) return;
+            var v = UCFast.Player(wornId);
+            if (v.Gone() || v.Info().Gone()) return;
+            var o = v.Info().DefaultOutfit;
+            skinwalker.setLook(v.Info().PlayerName, o.ColorId, o.HatId, o.VisorId, o.SkinId, o.PetId);
         }
 
         private static void EndSkin(string why) {
@@ -205,17 +205,17 @@ namespace UnknownsCollection {
         static class HudUpdatePatch {
             public static void Postfix() {
                 try {
-                    if (!active || wornId == byte.MaxValue || skinwalker == null) return;
-                    if (skinwalker.Data == null || skinwalker.Data.IsDead) { EndSkin("Skinwalker dead"); return; }
+                    if (!active || wornId == byte.MaxValue || skinwalker.Gone()) return;
+                    if (skinwalker.Info().Gone() || skinwalker.Info().IsDead) { EndSkin("Skinwalker dead"); return; }
                     if (Time.time >= wornUntil) { EndSkin("time"); return; }
                     if (Time.time < nextLookCheck) return;
                     nextLookCheck = Time.time + 0.5f;
-                    var v = Helpers.playerById(wornId);
-                    if (v == null || v.Data == null || LookBlocked()) return;
+                    var v = UCFast.Player(wornId);
+                    if (v.Gone() || v.Info().Gone() || LookBlocked()) return;
                     // What he SHOWS (cosmetics), not CurrentOutfit: TOR's setLook only uses RawSet*, so the outfit
                     // never changes and the old check re-applied the whole look every 0.5 s (audit 21.10.:
                     // restarted skin animation, idle pose on ladders). Only a look someone else reset is redone.
-                    if (skinwalker.cosmetics != null && skinwalker.cosmetics.ColorId != v.Data.DefaultOutfit.ColorId) ApplyLook();
+                    if (skinwalker.cosmetics.Exists() && skinwalker.cosmetics.ColorId != v.Info().DefaultOutfit.ColorId) ApplyLook();
                 } catch { }
             }
         }
@@ -231,12 +231,12 @@ namespace UnknownsCollection {
             [HarmonyPriority(Priority.Low)]
             public static void Postfix() {
                 try {
-                    if (!active || wornId == byte.MaxValue || skinwalker == null || LookBlocked()) return;
-                    if (MeetingHud.Instance != null) return;
-                    var v = Helpers.playerById(wornId);
-                    var tag = skinwalker.cosmetics != null ? skinwalker.cosmetics.nameText : null;
-                    if (v == null || v.Data == null || tag == null) return;
-                    string want = Helpers.hidePlayerName(PlayerControl.LocalPlayer, skinwalker) ? "" : v.Data.PlayerName;
+                    if (!active || wornId == byte.MaxValue || skinwalker.Gone() || LookBlocked()) return;
+                    if (UCFast.MeetingUp) return;
+                    var v = UCFast.Player(wornId);
+                    var tag = skinwalker.cosmetics.Exists() ? skinwalker.cosmetics.nameText : null;
+                    if (v.Gone() || v.Info().Gone() || tag.Gone()) return;
+                    string want = Helpers.hidePlayerName(UCFast.Me, skinwalker) ? "" : v.Info().PlayerName;
                     if (tag.text != want) tag.text = want;
                 } catch { }
             }
@@ -283,13 +283,13 @@ namespace UnknownsCollection {
         }
 
         private static bool CanTakeSkinNow() {
-            var lp = PlayerControl.LocalPlayer;
-            if (lp == null || lp.Data == null || lp.Data.IsDead || InMeeting()) return false;
+            var lp = UCFast.Me;
+            if (lp.Gone() || lp.Info().Gone() || lp.Info().IsDead || InMeeting()) return false;
             if (wornId != byte.MaxValue || lastVictim == byte.MaxValue) return false;
             if (Time.time - lastKillAt > WindowSeconds) return false;
             foreach (var b in UnityEngine.Object.FindObjectsOfType<DeadBody>())
-                if (b != null && b.ParentId == lastVictim && !b.Reported
-                    && Vector2.Distance(lp.GetTruePosition(), b.TruePosition) <= lp.MaxReportDistance) return true;
+                if (b.Exists() && b.ParentId == lastVictim && !b.Reported
+                    && Vector2.Distance(lp.TruePos(), b.TruePosition) <= lp.MaxReportDistance) return true;
             return false;
         }
 
@@ -301,8 +301,8 @@ namespace UnknownsCollection {
                     var sprite = UCAssets.SkinwalkerIcon ?? Helpers.loadSpriteFromResources("TheOtherRoles.Resources.MorphButton.png", 115f);
                     skinButton = new CustomButton(
                         () => { if (CanTakeSkin()) SendSkin(lastVictim); },
-                        () => IsLocalSkinwalker() && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => PlayerControl.LocalPlayer.CanMove && CanTakeSkin(),
+                        () => IsLocalSkinwalker() && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => UCFast.Me.CanMove && CanTakeSkin(),
                         () => { },
                         sprite,
                         CustomButton.ButtonPositions.upperRowLeft,
@@ -320,7 +320,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || skinwalker == null || p == null || p != skinwalker || __result == null) return;
+                    if (!active || skinwalker.Gone() || p.Gone() || !UCFast.Same(p, skinwalker) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++)
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) { __result[i] = SkinwalkerInfo(); replaced = true; }

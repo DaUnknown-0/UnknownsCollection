@@ -94,7 +94,7 @@ namespace UnknownsCollection {
     public static class Hunter {
         // ---- Theme ----
         // Cold silver-steel, deliberately NOT Sheriff gold: the crew should read "something changed".
-        public static readonly Color Color = new Color(0.82f, 0.86f, 0.94f, 1f);
+        public static readonly UnityEngine.Color Color = new Color(0.82f, 0.86f, 0.94f, 1f);
 
         // ---- Options (1502-1508) ----
         public static CustomOption Enabled;               // 1502
@@ -219,14 +219,12 @@ namespace UnknownsCollection {
         // ====================================================================
         // Helpers
         // ====================================================================
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
 
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool InMeeting() => UCFast.InMeeting;
 
         public static bool IsLocalHunter() =>
-            active && hunter != null && PlayerControl.LocalPlayer != null
-            && hunter.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(hunter);
 
         // Called from Werewolf.LightPatch (W1) for the Hunter's own darkness carve-out.
         // Option 1504 stores whole percent (160 = 1.6x) - see the comment at its definition.
@@ -480,8 +478,8 @@ namespace UnknownsCollection {
                     killButton = new TheOtherRoles.Objects.CustomButton(
                         OnKillClick,
                         () => active && IsLocalHunter()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => currentTarget != null && PlayerControl.LocalPlayer.CanMove,
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => currentTarget.Exists() && UCFast.Me.CanMove,
                         () => { if (killButton != null) killButton.Timer = killButton.MaxTimer; },
                         sprite,
                         // The slot TOR's own sheriff kill button occupies - which is suppressed for the
@@ -612,7 +610,7 @@ namespace UnknownsCollection {
                         nextHostPoll = Time.time + HostPollInterval;
                         CheckTrigger();
                     }
-                    if (!active || hunter == null) return;
+                    if (!active || hunter.Gone()) return;
 
                     // Self-healing skin: covers the initial attach, the re-attach after a meeting and a
                     // player object that was rebuilt underneath us. Throttled so a missing frame set
@@ -636,7 +634,7 @@ namespace UnknownsCollection {
 
                     if (!IsAlive(hunter) || InMeeting()) { currentTarget = null; return; }
                     currentTarget = PlayerControlFixedUpdatePatch.setTarget();
-                    if (currentTarget != null)
+                    if (currentTarget.Exists())
                         PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, Sheriff.color);
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Hunter] HudUpdate failed: {e}");
@@ -815,7 +813,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || hunter == null || p == null || p != hunter || __result == null) return;
+                    if (!active || hunter.Gone() || p.Gone() || !UCFast.Same(p, hunter) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] == null) continue;

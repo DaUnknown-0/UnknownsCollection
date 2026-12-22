@@ -34,7 +34,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Surveyor {
         // Survey green-teal, between the Scout's teal and the Medic's green.
-        public static readonly Color Color = new Color(0.30f, 0.80f, 0.62f);
+        public static readonly UnityEngine.Color Color = new Color(0.30f, 0.80f, 0.62f);
 
         // ---- Options (IDs 1745-1749) ----
         public static CustomOption SpawnRate;
@@ -77,12 +77,12 @@ namespace UnknownsCollection {
         public static void TryPatch(Harmony harmony) => UCRpc.Register(RpcId, HandleModuleRpc);
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool InMeeting() => UCFast.InMeeting;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalSurveyor() =>
-            active && surveyor != null && PlayerControl.LocalPlayer != null && surveyor.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(surveyor);
 
         public static void SendSet(byte id) {
             try {
@@ -155,12 +155,12 @@ namespace UnknownsCollection {
         // Overlapping areas (an Atlas room laid over a neighbour) resolve to the SMALLEST one that
         // contains the point - the most specific room, which is what the game's room tracker shows.
         private static PlainShipRoom RoomAt(Vector2 pos) {
-            var ship = ShipStatus.Instance;
-            if (ship == null || ship.AllRooms == null) return null;
+            var ship = UCFast.Ship;
+            if (ship.Gone() || ship.AllRooms == null) return null;
             PlainShipRoom best = null;
             float bestArea = float.MaxValue;
             foreach (var room in ship.AllRooms) {
-                if (room == null || room.roomArea == null || room.RoomId == SystemTypes.Hallway) continue;
+                if (room.Gone() || room.roomArea.Gone() || room.RoomId == SystemTypes.Hallway) continue;
                 if (!room.roomArea.OverlapPoint(pos)) continue;
                 var size = room.roomArea.bounds.size;
                 float area = size.x * size.y;
@@ -175,10 +175,10 @@ namespace UnknownsCollection {
         private static PlainShipRoom LocalRoom() {
             try {
                 var tracked = FastDestroyableSingleton<HudManager>.Instance?.roomTracker?.LastRoom;
-                if (tracked != null && tracked.RoomId != SystemTypes.Hallway) return tracked;
+                if (tracked.Exists() && tracked.RoomId != SystemTypes.Hallway) return tracked;
             } catch { }
-            var lp = PlayerControl.LocalPlayer;
-            return lp != null ? RoomAt(lp.GetTruePosition()) : null;
+            var lp = UCFast.Me;
+            return lp.Exists() ? RoomAt(lp.TruePos()) : null;
         }
 
         private static string RoomName(SystemTypes type) {
@@ -188,8 +188,8 @@ namespace UnknownsCollection {
 
         private static bool CommsSabotaged() {
             try {
-                foreach (PlayerTask task in PlayerControl.LocalPlayer.myTasks.GetFastEnumerator())
-                    if (task != null && task.TaskType == TaskTypes.FixComms) return true;
+                foreach (PlayerTask task in UCFast.Me.myTasks.GetFastEnumerator())
+                    if (task.Exists() && task.TaskType == TaskTypes.FixComms) return true;
             } catch { }
             return false;
         }
@@ -213,47 +213,47 @@ namespace UnknownsCollection {
         // Marking the room again did nothing but cost the cooldown, without a word (audit 04.10.).
         private static bool CanMarkHere() {
             var room = LocalRoom();
-            return room != null && !marks.Contains(room.RoomId);
+            return room.Exists() && !marks.Contains(room.RoomId);
         }
 
         // ---- HUD line: "Electrical 2 · MedBay 0" ----
         private static float nextHud;
 
         private static void HudTick(HudManager hud) {
-            if (!IsLocalSurveyor()) { if (hudText != null) hudText.gameObject.SetActive(false); return; }
+            if (!IsLocalSurveyor()) { if (hudText.Exists()) hudText.Show(false); return; }
             if (Time.time < nextHud) return;
             nextHud = Time.time + 0.25f;
-            var lp = PlayerControl.LocalPlayer;
-            bool show = lp != null && lp.Data != null && !lp.Data.IsDead && !InMeeting() && marks.Count > 0;
-            if (hudText == null) {
+            var lp = UCFast.Me;
+            bool show = lp.Exists() && lp.Info().Exists() && !lp.Info().IsDead && !InMeeting() && marks.Count > 0;
+            if (hudText.Gone()) {
                 if (!show) return;
                 // a clone of a live HUD label brings the game's font and material (a bare
                 // TextMeshPro has no font asset in Among Us and stays invisible)
                 // the room tracker's text: white with an outline, the same look as the room name below it
-                var src = hud.roomTracker != null ? hud.roomTracker.text : null;
-                if (src == null) return;
+                var src = hud.roomTracker.Exists() ? hud.roomTracker.text : null;
+                if (src.Gone()) return;
                 hudText = UnityEngine.Object.Instantiate(src, hud.transform);
                 hudText.gameObject.name = "UCSurveyorHud";
                 // the RoomTracker sits on the same object as its text, so the clone carried a second tracker
                 // (and an AspectPosition) that kept dragging it onto the room name
                 var tracker = hudText.GetComponent<RoomTracker>();
-                if (tracker != null) UnityEngine.Object.DestroyImmediate(tracker);
+                if (tracker.Exists()) UnityEngine.Object.DestroyImmediate(tracker);
                 var ap = hudText.GetComponent<AspectPosition>();
-                if (ap != null) UnityEngine.Object.DestroyImmediate(ap);
-                hudText.transform.localPosition = new Vector3(0f, -1.25f, -10f);   // half a unit above the room tracker (about -1.75)
-                hudText.transform.localScale = Vector3.one;
+                if (ap.Exists()) UnityEngine.Object.DestroyImmediate(ap);
+                hudText.transform.SetLocalPos(new Vector3(0f, -1.25f, -10f));   // half a unit above the room tracker (about -1.75)
+                hudText.transform.SetLocalScale(Vector3.one);
                 hudText.fontSize = 2f;
                 hudText.fontSizeMin = 2f; hudText.fontSizeMax = 2f;
                 hudText.enableAutoSizing = false;
                 hudText.rectTransform.sizeDelta = new Vector2(12f, 1f);
-                hudText.color = Color.white;
+                hudText.color = Rgba.white;
                 hudText.enableVertexGradient = false;
                 hudText.alignment = TMPro.TextAlignmentOptions.Center;
                 hudText.enableWordWrapping = false;
                 hudText.outlineWidth = 0.2f;
                 hudText.outlineColor = new Color32(0, 0, 0, 255);
             }
-            hudText.gameObject.SetActive(show);
+            hudText.Show(show);
             if (!show) return;
             bool comms = CommsSabotaged();
             var parts = new List<string>();
@@ -261,10 +261,10 @@ namespace UnknownsCollection {
                 string count = "?";
                 if (!comms) {
                     int n = 0;
-                    foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
-                        if (p == null || p == lp || p.Data == null || p.Data.IsDead || p.Data.Disconnected) continue;
+                    foreach (var p in UCFast.Players) {
+                        if (p.Gone() || UCFast.Same(p, lp) || p.Info().Gone() || p.Info().IsDead || p.Info().Disconnected) continue;
                         if (p.inVent) continue;   // like the admin table: a player in a vent has no collider there (04.10.)
-                        if (InRoom(type, p.GetTruePosition())) n++;
+                        if (InRoom(type, p.TruePos())) n++;
                     }
                     count = n.ToString();
                 }
@@ -298,8 +298,8 @@ namespace UnknownsCollection {
                     var sprite = UCAssets.SurveyorIcon ?? Helpers.loadSpriteFromResources("TheOtherRoles.Resources.PlaceCameraButton.png", 115f);
                     markButton = new CustomButton(
                         () => { Mark(); markButton.Timer = markButton.MaxTimer; },
-                        () => IsLocalSurveyor() && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => PlayerControl.LocalPlayer.CanMove && CanMarkHere(),
+                        () => IsLocalSurveyor() && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => UCFast.Me.CanMove && CanMarkHere(),
                         () => { },
                         sprite,
                         CustomButton.ButtonPositions.lowerRowRight,
@@ -317,7 +317,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || surveyor == null || p == null || p != surveyor || __result == null) return;
+                    if (!active || surveyor.Gone() || p.Gone() || !UCFast.Same(p, surveyor) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++)
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) { __result[i] = SurveyorInfo(); replaced = true; }

@@ -46,7 +46,7 @@ namespace UnknownsCollection {
         // ---- Theme ----
         // Royal blue: the Void owns purple (its TDS-style void theme), gold was taken twice already
         // (Beacon, Collector), and the Stalker's indigo is much greyer and darker than this.
-        public static readonly Color Color = new Color(0.30f, 0.40f, 0.95f);
+        public static readonly UnityEngine.Color Color = new Color(0.30f, 0.40f, 0.95f);
         private static readonly Color RoyalGold = new Color(1f, 0.82f, 0.25f);
 
         // ---- Options (IDs 1660-1662) ----
@@ -94,15 +94,13 @@ namespace UnknownsCollection {
         }
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
-            PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
+            UCFast.Players.Count(p => p.Exists() && p.Info().Exists() && !p.Info().Disconnected);
         public static bool IsLocalKing() =>
-            active && king != null && PlayerControl.LocalPlayer != null
-            && king.PlayerId == PlayerControl.LocalPlayer.PlayerId;
-        private static PlayerControl Advisor() => advisorId == byte.MaxValue ? null : Helpers.playerById(advisorId);
+            active && UCFast.IsMe(king);
+        private static PlayerControl Advisor() => advisorId == byte.MaxValue ? null : UCFast.Player(advisorId);
         private static bool VipModifierEnabled() {
             try { return CustomOptionHolder.modifierVip != null && CustomOptionHolder.modifierVip.getSelection() > 0; }
             catch { return false; }
@@ -247,7 +245,7 @@ namespace UnknownsCollection {
                 try {
                     if (Time.realtimeSinceStartup < nextClampTick) return;
                     nextClampTick = Time.realtimeSinceStartup + 0.5f;
-                    if (!AmHost() || PlayerControl.LocalPlayer == null) return;
+                    if (!AmHost() || UCFast.Me.Gone()) return;
                     if (SpawnRate == null || SpawnRate.getSelection() <= 0) return;
                     if (!(AlwaysVip?.getBool() ?? false)) return;
                     // Only where the King can actually spawn (audit 04.10.).
@@ -255,7 +253,7 @@ namespace UnknownsCollection {
                     var vip = CustomOptionHolder.modifierVip;
                     if (vip == null || vip.getSelection() > 0) return;
 
-                    bool menuRow = vip.optionBehaviour != null && vip.optionBehaviour is StringOption;
+                    bool menuRow = vip.optionBehaviour.Exists() && vip.optionBehaviour is StringOption;
                     vip.updateSelection(1);
                     // Shared with the lobby, but not written into the saved preset: the raise is a runtime
                     // consequence of the King, and stayed behind after the King was switched off (04.10.).
@@ -286,7 +284,7 @@ namespace UnknownsCollection {
 
         private static void AdvisorTick() {
             var advisor = Advisor();
-            if (advisor == null || advisor.Data == null) return;
+            if (advisor.Gone() || advisor.Info().Gone()) return;
 
             // Capture once, after the roles are final. Colours included (TOR's own role string).
             if (advisorRoleText == null) {
@@ -296,9 +294,9 @@ namespace UnknownsCollection {
                 } catch { advisorRoleText = ""; }
                 try {
                     var hud = FastDestroyableSingleton<HudManager>.Instance;
-                    if (hud != null && hud.Chat != null)
-                        hud.Chat.AddChat(PlayerControl.LocalPlayer,
-                            UCLocalization.Tr("uc.ui.king.advisor_chat", advisor.Data.PlayerName, advisorRoleText));
+                    if (hud.Exists() && hud.Chat.Exists())
+                        hud.Chat.AddChat(UCFast.Me,
+                            UCLocalization.Tr("uc.ui.king.advisor_chat", advisor.Info().PlayerName, advisorRoleText));
                 } catch { }
             }
             if (string.IsNullOrEmpty(advisorRoleText)) return;
@@ -306,14 +304,14 @@ namespace UnknownsCollection {
             // TOR writes the "Info" line only for the local player, for ghosts and for the Lawyer's
             // client; a living King therefore owns the advisor's line. Once the King is dead TOR's
             // ghost info takes over the same text object, so we stop writing.
-            if (PlayerControl.LocalPlayer.Data == null || PlayerControl.LocalPlayer.Data.IsDead) return;
+            if (UCFast.Me.Info().Gone() || UCFast.Me.Info().IsDead) return;
 
             try {
                 var nameText = advisor.cosmetics?.nameText;
-                if (nameText != null) {
+                if (nameText.Exists()) {
                     Transform infoTr = nameText.transform.parent.FindChild("Info");
-                    TMPro.TextMeshPro info = infoTr != null ? infoTr.GetComponent<TMPro.TextMeshPro>() : null;
-                    if (info == null) {
+                    TMPro.TextMeshPro info = infoTr.Exists() ? infoTr.GetComponent<TMPro.TextMeshPro>() : null;
+                    if (info.Gone()) {
                         info = UnityEngine.Object.Instantiate(nameText, nameText.transform.parent);
                         info.transform.localPosition += Vector3.up * 0.225f;
                         info.fontSize *= 0.75f;
@@ -321,23 +319,23 @@ namespace UnknownsCollection {
                         info.color = info.color.SetAlpha(1f);
                     }
                     info.text = advisorRoleText;
-                    info.gameObject.SetActive(advisor.Visible);
+                    info.Show(advisor.Visible);
                 }
             } catch { }
 
             try {
-                var meeting = MeetingHud.Instance;
+                var meeting = UCFast.Meeting;
                 if (meeting?.playerStates == null) return;
                 foreach (var ps in meeting.playerStates) {
-                    if (ps == null || ps.TargetPlayerId != advisorId || ps.NameText == null) continue;
+                    if (ps.Gone() || ps.TargetPlayerId != advisorId || ps.NameText.Gone()) continue;
                     Transform infoTr = ps.NameText.transform.parent.FindChild("Info");
-                    TMPro.TextMeshPro info = infoTr != null ? infoTr.GetComponent<TMPro.TextMeshPro>() : null;
-                    if (info == null) {
+                    TMPro.TextMeshPro info = infoTr.Exists() ? infoTr.GetComponent<TMPro.TextMeshPro>() : null;
+                    if (info.Gone()) {
                         info = UnityEngine.Object.Instantiate(ps.NameText, ps.NameText.transform.parent);
                         info.transform.localPosition += Vector3.down * 0.2f;
                         info.fontSize *= 0.60f;
                         info.gameObject.name = "Info";
-                        ps.NameText.transform.localPosition = new Vector3(0.3384f, 0.0311f, -0.1f);
+                        ps.NameText.transform.SetLocalPos(new Vector3(0.3384f, 0.0311f, -0.1f));
                     }
                     info.text = meeting.state == MeetingHud.VoteStates.Results ? "" : advisorRoleText;
                 }
@@ -383,7 +381,7 @@ namespace UnknownsCollection {
             public static void Postfix(PlayerControl p, [HarmonyArgument(1)] bool showModifier,
                                         ref List<RoleInfo> __result) {
                 try {
-                    if (!active || king == null || p == null || p != king || __result == null) return;
+                    if (!active || king.Gone() || p.Gone() || !UCFast.Same(p, king) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) {
@@ -397,8 +395,8 @@ namespace UnknownsCollection {
                         bool visible = true;
                         try {
                             visible = !CustomOptionHolder.modifiersAreHidden.getBool()
-                                      || (PlayerControl.LocalPlayer?.Data?.IsDead ?? false)
-                                      || AmongUsClient.Instance.GameState == InnerNet.InnerNetClient.GameStates.Ended;
+                                      || (UCFast.Me?.Info()?.IsDead ?? false)
+                                      || UCFast.Client.GameState == InnerNet.InnerNetClient.GameStates.Ended;
                         } catch { }
                         if (visible) __result.Insert(0, RoleInfo.vip);
                     }

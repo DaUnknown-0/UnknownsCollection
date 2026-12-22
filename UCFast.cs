@@ -17,7 +17,7 @@ namespace UnknownsCollection {
         // Reads a static reference field and keeps the managed wrapper as long as the field holds the same object.
         // The wrapper pins its native object, so an equal pointer always means the same object.
         internal sealed class StaticRef<T> where T : Il2CppObjectBase {
-            private readonly IntPtr field;
+            private readonly IntPtr slotField;
             private readonly Func<T> slow;
             private IntPtr lastPtr;
             private T last;
@@ -29,24 +29,24 @@ namespace UnknownsCollection {
                     IntPtr f = ownerClass == IntPtr.Zero ? IntPtr.Zero : IL2CPP.il2cpp_class_get_field_from_name(ownerClass, name);
                     if (f == IntPtr.Zero) return;
                     IL2CPP.il2cpp_runtime_class_init(ownerClass);
-                    field = f;
+                    slotField = f;
                 } catch { }
             }
 
             internal IntPtr Raw {
                 get {
-                    if (field == IntPtr.Zero) return slow()?.Pointer ?? IntPtr.Zero;
+                    if (slotField == IntPtr.Zero) return slow()?.Pointer ?? IntPtr.Zero;
                     IntPtr p = IntPtr.Zero;
-                    IL2CPP.il2cpp_field_static_get_value(field, &p);
+                    IL2CPP.il2cpp_field_static_get_value(slotField, &p);
                     return p;
                 }
             }
 
             internal T Value {
                 get {
-                    if (field == IntPtr.Zero) return slow();
+                    if (slotField == IntPtr.Zero) return slow();
                     IntPtr p = IntPtr.Zero;
-                    IL2CPP.il2cpp_field_static_get_value(field, &p);
+                    IL2CPP.il2cpp_field_static_get_value(slotField, &p);
                     if (p == lastPtr) return last;
                     T v = p == IntPtr.Zero ? null : slow();
                     last = v;
@@ -516,10 +516,10 @@ namespace UnknownsCollection {
         private static float until;
         private static readonly int textAt = At("m_text"), dirtyAt = At("m_IsTextBackingStringDirty");
 
-        private static int At(string field) {
+        private static int At(string slotField) {
             try {
                 RuntimeHelpers.RunClassConstructor(typeof(TMPro.TMP_Text).TypeHandle);
-                IntPtr f = IL2CPP.il2cpp_class_get_field_from_name(Il2CppClassPointerStore<TMPro.TMP_Text>.NativeClassPtr, field);
+                IntPtr f = IL2CPP.il2cpp_class_get_field_from_name(Il2CppClassPointerStore<TMPro.TMP_Text>.NativeClassPtr, slotField);
                 return f == IntPtr.Zero ? 0 : (int)IL2CPP.il2cpp_field_get_offset(f);
             } catch { return 0; }
         }

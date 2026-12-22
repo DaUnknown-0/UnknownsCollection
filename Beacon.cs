@@ -31,7 +31,7 @@ using AmongUs.GameOptions;
 namespace UnknownsCollection {
     public static class Beacon {
         // ---- Theme ----
-        public static readonly Color Color = new Color(1f, 0.92f, 0.35f); // warm gold
+        public static readonly UnityEngine.Color Color = new Color(1f, 0.92f, 0.35f); // warm gold
 
         // ---- Options (IDs 1540-1543) ----
         public static CustomOption SpawnRate;
@@ -79,12 +79,11 @@ namespace UnknownsCollection {
             UCRpc.Register(RpcId, HandleModuleRpc);
         }
 
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalBeacon() =>
-            beacon != null && PlayerControl.LocalPlayer != null && beacon.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            UCFast.IsMe(beacon);
 
         // Local-only helper for BeaconFx: does the LOCAL player currently benefit from the Beacon's
         // shared vision? Mirrors LightPatch's boost condition below for p == PlayerControl.LocalPlayer,
@@ -97,11 +96,11 @@ namespace UnknownsCollection {
         private static bool localIsNeutralCached;
         public static bool LocalGetsShare() {
             try {
-                if (!active || beacon == null || !IsAlive(beacon)) return false;
-                var local = PlayerControl.LocalPlayer;
-                if (local == null || local.Data == null || local.Data.IsDead || local.Data.Disconnected) return false;
+                if (!active || beacon.Gone() || !IsAlive(beacon)) return false;
+                var local = UCFast.Me;
+                if (local.Gone() || local.Info().Gone() || local.Info().IsDead || local.Info().Disconnected) return false;
                 if (local.PlayerId == beacon.PlayerId) return false; // the Beacon itself always has full vision anyway
-                if (local.Data.Role != null && local.Data.Role.IsImpostor) return false;
+                if (local.Info().Role.Exists() && local.Info().Role.IsImpostor) return false;
                 if (localNeutralCheckedAt < 0f || Time.time - localNeutralCheckedAt > 0.5f) {
                     var info = RoleInfo.getRoleInfoForPlayer(local, false).FirstOrDefault();
                     localIsNeutralCached = info != null && info.isNeutral;
@@ -118,8 +117,8 @@ namespace UnknownsCollection {
         // Within ShareRadius AND a clear line of sight to the Beacon (no wall in between) - mirrors
         // Witness.CanSee so a crewmate on the other side of a wall doesn't get the vision boost.
         private static bool CanSeeBeacon(PlayerControl crew) {
-            Vector2 from = crew.GetTruePosition();
-            Vector2 to = beacon.GetTruePosition();
+            Vector2 from = crew.TruePos();
+            Vector2 to = beacon.TruePos();
             Vector2 dir = to - from;
             float mag = dir.magnitude;
             float shareDist = ShareRadius != null ? ShareRadius.getFloat() : 15f;
@@ -260,7 +259,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || beacon == null || p == null || p != beacon || __result == null) return;
+                    if (!active || beacon.Gone() || p.Gone() || !UCFast.Same(p, beacon) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) {

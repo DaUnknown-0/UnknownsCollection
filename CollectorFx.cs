@@ -42,15 +42,15 @@ namespace UnknownsCollection {
                 bool show = Collector.IsLocalCollector()
                             && Collector.HasAllRelics()
                             && (Collector.WinMode?.getSelection() ?? 0) == 1 // Survive To The End only
-                            && PlayerControl.LocalPlayer != null
-                            && PlayerControl.LocalPlayer.Data != null
-                            && !PlayerControl.LocalPlayer.Data.IsDead
-                            && MeetingHud.Instance == null;
+                            && UCFast.Me.Exists()
+                            && UCFast.Me.Info().Exists()
+                            && !UCFast.Me.Info().IsDead
+                            && !UCFast.MeetingUp;
                 if (!show) {
-                    if (auraGo != null) auraGo.SetActive(false);
+                    if (auraGo.Exists()) auraGo.Show(false);
                     return;
                 }
-                if (auraGo == null) {
+                if (auraGo.Gone()) {
                     auraGo = new GameObject("CollectorAura") { layer = 11 };
                     auraParts = new SpriteRenderer[6];
                     for (int i = 0; i < auraParts.Length; i++) {
@@ -61,17 +61,16 @@ namespace UnknownsCollection {
                         auraParts[i] = sr;
                     }
                 }
-                auraGo.SetActive(true);
-                var p = PlayerControl.LocalPlayer.GetTruePosition();
-                auraGo.transform.position = new Vector3(p.x, p.y, -1.2f);
+                auraGo.Show(true);
+                var p = UCFast.Me.TruePos();
+                auraGo.SetWorldPos(new Vector3(p.x, p.y, -1.2f));
                 float now = Time.time;
                 for (int i = 0; i < auraParts.Length; i++) {
                     float a = now * (0.7f + i * 0.11f) + i * 1.05f;
                     float r = 0.40f + 0.09f * Mathf.Sin(now * 1.5f + i * 1.7f);
-                    auraParts[i].transform.localPosition =
-                        new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.75f + 0.05f, 0f);
-                    auraParts[i].transform.localScale = Vector3.one * (0.12f + 0.04f * Mathf.Sin(now * 2.1f + i));
-                    auraParts[i].color = Tint(Gold, 0.24f + 0.12f * Flicker(i, 4.5f));
+                    auraParts[i].SetLocalPos(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.75f + 0.05f, 0f));
+                    auraParts[i].SetLocalScale(Vector3.one * (0.12f + 0.04f * Mathf.Sin(now * 2.1f + i)));
+                    auraParts[i].SetTint(Tint(Gold, 0.24f + 0.12f * Flicker(i, 4.5f)));
                 }
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[Collector] aura tick failed: {e.Message}");

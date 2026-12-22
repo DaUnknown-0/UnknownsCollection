@@ -63,29 +63,29 @@ namespace UnknownsCollection {
         private static void Tick() {
             if (!Ready) { if (seen.Count == 0) Warn("TOR's footprint internals not found"); return; }
             var holder = instanceField.GetValue(null) as FootprintHolder;
-            if (holder == null) { seen.Clear(); return; }
+            if (holder.Gone()) { seen.Clear(); return; }
             if (activeField.GetValue(holder) is not IList list) return;
-            if (list.Count == 0 && seen.Count == 0) return;
+            if (seen.Count == 0 && (list.Count == 0 || !Werewolf.active)) return;
 
             alive.Clear();
             foreach (object print in list) {
-                if (print == null || rendererField.GetValue(print) is not SpriteRenderer r || r == null) continue;
+                if (print == null || rendererField.GetValue(print) is not SpriteRenderer r || r.Gone()) continue;
                 alive.Add(print);
                 float life = (float)lifetimeField.GetValue(print);
                 bool known = seen.TryGetValue(print, out var st);
                 bool paw = st.paw;
                 if (!known || life > st.life + 0.01f) {   // new, or a pool object put down again
-                    if (torSprite == null && !(known && st.paw)) torSprite = r.sprite;
+                    if (torSprite.Gone() && !(known && st.paw)) torSprite = r.sprite;
                     var owner = ownerField.GetValue(print) as PlayerControl;
-                    paw = Werewolf.active && Werewolf.wolfForm && Werewolf.werewolf != null
-                          && owner != null && owner.PlayerId == Werewolf.werewolf.PlayerId;
+                    paw = Werewolf.active && Werewolf.wolfForm && Werewolf.werewolf.Exists()
+                          && owner.Exists() && owner.PlayerId == Werewolf.werewolf.PlayerId;
                     if (paw) r.sprite = UCAssets.WerewolfPawprint ?? torSprite ?? r.sprite;
-                    else if (known && st.paw && torSprite != null) r.sprite = torSprite;   // TOR's shape again
+                    else if (known && st.paw && torSprite.Exists()) r.sprite = torSprite;   // TOR's shape again
                 }
                 seen[print] = (paw, life);
                 if (paw) {
-                    var c = r.color;
-                    if (c.a > 0f) r.color = new Color(0.02f, 0.02f, 0.02f, c.a);
+                    var c = r.Tint();
+                    if (c.a > 0f) r.SetTint(new Color(0.02f, 0.02f, 0.02f, c.a));
                 }
             }
             // back in the pool: keep the paw flag so a reuse restores TOR's sprite, drop the rest

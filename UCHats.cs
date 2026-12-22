@@ -158,6 +158,22 @@ namespace UnknownsCollection {
             public bool DiskOk, BackOk, ClimbOk;
             public Sprite[] Frames;
             public bool FramesTried;
+            public bool Seen;                       // somebody wore it since the last lobby
+        }
+
+        /// <summary>In the lobby: the loops of a hat nobody wore since the last lobby are let go (about 4 MB per 16
+        /// frames). Every figure of the round before is gone by then; the hat loads them again when it is worn.</summary>
+        internal static void FreeIdle() {
+            foreach (var def in AnimByName.Values) {
+                bool seen = def.Seen;
+                def.Seen = false;
+                if (seen || def.Frames == null) continue;
+                UCAssets.DestroyFrames(def.Frames);
+                UCAssets.DestroyFrames(def.Walk);
+                UCAssets.DestroyFrames(def.BackWalk);
+                def.Frames = def.Walk = def.BackWalk = null;
+                def.FramesTried = false;
+            }
         }
 
         private static readonly HatDef[] Defs = {
@@ -538,26 +554,27 @@ namespace UnknownsCollection {
                 if (hat == null) return;
                 string hatName = HatNameOf(hat);
                 if (!AnimByName.TryGetValue(hatName, out var def)) return;
+                def.Seen = true;
 
                 if (def.FollowBody) SetBounceNode(__instance);
 
                 var renderer = def.Target == AnimTarget.Front ? __instance.FrontLayer : __instance.BackLayer;
-                if (renderer == null || !renderer.enabled) return;
+                if (renderer.Gone() || !renderer.IsDrawn()) return;
 
                 // Ladder/climb pose of BackLayer-hats: SetClimbAnim disables the BackLayer, so a
                 // disabled renderer already returned above. A null sprite covers hats without a
                 // climb resource (nothing to animate over).
-                if (renderer.sprite == null) return;
+                if (!renderer.HasSprite()) return;
 
                 // Pose guard 1 (reflection-free): a hat whose BackImage is registered has BOTH
                 // layers enabled in the idle pose; SetClimbAnim/SetFloorAnim switch the BackLayer
                 // off. Skipping here also keeps corpses on the static FloorImage (= MainImage).
-                if (def.BackOk && (__instance.BackLayer == null || !__instance.BackLayer.enabled)) return;
+                if (def.BackOk && (__instance.BackLayer.Gone() || !__instance.BackLayer.IsDrawn())) return;
 
                 // Pose guard 2 (exact): never write over the climb sprite. SetClimbAnim fires only
                 // on pose CHANGES - overwrite it once and the pose is gone until SetIdleAnim.
                 if (TryGetViewData(hatName, out var view) && view != null &&
-                    (renderer.sprite == view.ClimbImage || renderer.sprite == view.LeftClimbImage)) return;
+                    (renderer.Shows(view.ClimbImage) || renderer.Shows(view.LeftClimbImage))) return;
 
                 // Never mirror pure-text hats. Cosmetics follow the player's facing, which turned
                 // the billboard into unreadable mirror writing whenever the player walked left.
@@ -571,14 +588,14 @@ namespace UnknownsCollection {
                 var frame = runIndex >= 0
                     ? def.Walk[runIndex]
                     : strip[Mathf.FloorToInt(Time.time * def.AnimFps) % strip.Length];
-                if (frame != null && renderer.sprite != frame) renderer.sprite = frame;
+                if (frame.Exists() && !renderer.Shows(frame)) renderer.sprite = frame;
                 if (def.BackWalk != null && def.Target == AnimTarget.Front && __instance.BackLayer != null) {
                     var back = __instance.BackLayer;
                     // captured before UC ever writes this layer, walking or not (audit 21.10.: taken on the
                     // first stand-still it could be a walk frame UC had put there, frozen as "idle" for good)
                     if (def.BackIdle == null) def.BackIdle = back.sprite;
                     var want = runIndex >= 0 ? def.BackWalk[runIndex] : def.BackIdle;
-                    if (want != null && back.sprite != want) back.sprite = want;
+                    if (want.Exists() && !back.Shows(want)) back.sprite = want;
                 }
             } catch (Exception ex) {
                 if (loggedAnimError) return;
@@ -816,14 +833,14 @@ namespace UnknownsCollection {
 
                 string prev = PreviousHat();
                 customization.Hat = prev;
-                var lp = PlayerControl.LocalPlayer;
-                if (lp != null) lp.RpcSetHat(prev);
+                var lp = UCFast.Me;
+                if (lp.Exists()) lp.RpcSetHat(prev);
                 UnknownsCollectionPlugin.Logger?.LogInfo(
                     $"[Hats] '{saved}' is a role costume in this lobby - swapped back to '{prev}'.");
                 // Say it once per session (audit 04.10.: the hat just changed back without a word).
-                if (!toldAboutLock && HudManager.InstanceExists && HudManager.Instance.Chat != null && lp != null) {
+                if (!toldAboutLock && HudManager.InstanceExists && UCFast.Hud.Chat.Exists() && lp.Exists()) {
                     toldAboutLock = true;
-                    try { HudManager.Instance.Chat.AddChat(lp, UCLocalization.Tr("uc.ui.hats.role_costume")); } catch { }
+                    try { UCFast.Hud.Chat.AddChat(lp, UCLocalization.Tr("uc.ui.hats.role_costume")); } catch { }
                 }
             } catch (Exception ex) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[Hats] hat lock tick failed: {ex.Message}");

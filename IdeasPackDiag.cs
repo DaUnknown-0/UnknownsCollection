@@ -45,9 +45,9 @@ namespace UnknownsCollection {
                 try {
                     if (Enabled == null || !Enabled.Value) return;
                     // Freeplay only: online this would hand the local player roles mid-round.
-                    if (AmongUsClient.Instance == null || AmongUsClient.Instance.NetworkMode != NetworkModes.FreePlay) return;
-                    var lp = PlayerControl.LocalPlayer;
-                    if (ShipStatus.Instance == null || lp == null) { at = -1f; stage = 0; return; }
+                    if (UCFast.Client.Gone() || UCFast.Client.NetworkMode != NetworkModes.FreePlay) return;
+                    var lp = UCFast.Me;
+                    if (UCFast.Ship.Gone() || lp.Gone()) { at = -1f; stage = 0; return; }
                     if (at < 0f) { at = Time.realtimeSinceStartup + 10f; return; }
                     if (Time.realtimeSinceStartup < at) return;
                     if (stage == 0) {
@@ -55,7 +55,7 @@ namespace UnknownsCollection {
                         Giant.SendSet(lp.PlayerId);
                         Surveyor.SendSet(lp.PlayerId);
                         Surveyor.DiagMarkHere();
-                        UnknownsCollectionPlugin.Logger?.LogInfo($"[IdeasPackDiag] Giant + Surveyor set on {lp.Data?.PlayerName}; label guard {(Environment.GetEnvironmentVariable("UC_LABELGUARD_OFF") == "1" ? "OFF" : "on")}.");
+                        UnknownsCollectionPlugin.Logger?.LogInfo($"[IdeasPackDiag] Giant + Surveyor set on {lp.Info()?.PlayerName}; label guard {(Environment.GetEnvironmentVariable("UC_LABELGUARD_OFF") == "1" ? "OFF" : "on")}.");
                         at = Time.realtimeSinceStartup + 3f;
                     } else if (stage == 1) {
                         stage = 2;
@@ -78,8 +78,8 @@ namespace UnknownsCollection {
                             UnknownsCollectionPlugin.Logger?.LogInfo($"[IdeasPackDiag] faction -> Impostor ({(m != null ? "done" : "method missing")}).");
                         }
                         // the victim view, with its darkness mask: the first dummy is hypnotised
-                        foreach (var p in PlayerControl.AllPlayerControls.ToArray())
-                            if (p != null && p.PlayerId != lp.PlayerId && p.Data != null && !p.Data.IsDead) { Hypnotist.DiagHypnotize(p.PlayerId); break; }
+                        foreach (var p in UCFast.Players)
+                            if (p.Exists() && p.PlayerId != lp.PlayerId && p.Info().Exists() && !p.Info().IsDead) { Hypnotist.DiagHypnotize(p.PlayerId); break; }
                         HypnotistView.DiagForce = true;
                         at = Time.realtimeSinceStartup + 4f;
                     } else if (stage == 2) {
@@ -88,7 +88,7 @@ namespace UnknownsCollection {
                         string shot = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "UC_ideas_diag.png");
                         ScreenCapture.CaptureScreenshot(shot);
                         // then the lights go out: the victim's view has to shrink like a crewmate's
-                        try { ShipStatus.Instance.RpcUpdateSystem(SystemTypes.Sabotage, (byte)SystemTypes.Electrical); } catch { }
+                        try { UCFast.Ship.RpcUpdateSystem(SystemTypes.Sabotage, (byte)SystemTypes.Electrical); } catch { }
                         at = Time.realtimeSinceStartup + 6f;
                     } else if (stage == 3) {
                         stage = 5;
@@ -98,7 +98,7 @@ namespace UnknownsCollection {
                         stage = 4;
                         HypnotistView.DiagForce = false;
                         UnknownsCollectionPlugin.Logger?.LogInfo(
-                            $"[IdeasPackDiag] diag: done, scale {lp.transform.localScale.x:F2}, screenshot -> {System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "UC_ideas_diag.png")}");
+                            $"[IdeasPackDiag] diag: done, scale {lp.LocalScale().x:F2}, screenshot -> {System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "UC_ideas_diag.png")}");
                     }
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogWarning($"[IdeasPackDiag] failed: {e.Message}");

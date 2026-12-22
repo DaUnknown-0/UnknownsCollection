@@ -63,7 +63,7 @@ namespace UnknownsCollection {
         // ---- Theme ----
         // Pillow peach: warm and pale, apart from the golds (Beacon/Collector), the amber Witness and
         // the pinks/purples (Copycat, Void, Poltergeist).
-        public static readonly Color Color = new Color(0.98f, 0.68f, 0.58f);
+        public static readonly UnityEngine.Color Color = new Color(0.98f, 0.68f, 0.58f);
 
         // ---- Options (IDs 1665-1670) ----
         public static CustomOption SpawnRate;
@@ -122,9 +122,8 @@ namespace UnknownsCollection {
         }
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalSleepwalker() =>
@@ -491,29 +490,29 @@ namespace UnknownsCollection {
             public static void Postfix() {
                 try {
                     if (DiagProbe == null || DiagProbe.Value <= 0) return;
-                    var ac = AmongUsClient.Instance;
-                    var me = PlayerControl.LocalPlayer;
-                    if (ac == null || ac.NetworkMode != NetworkModes.FreePlay || ShipStatus.Instance == null || me == null) { _phase = 0; return; }
+                    var ac = UCFast.Client;
+                    var me = UCFast.Me;
+                    if (ac.Gone() || ac.NetworkMode != NetworkModes.FreePlay || UCFast.Ship.Gone() || me.Gone()) { _phase = 0; return; }
                     switch (_phase) {
                         // 30 s: auf Atlas-Karten setzt der Atlas-Autotest den Spieler vorher fuer seine Ansichtsfotos um
                         case 0: _at = Time.time + 30f; _phase = 1; break;
                         case 1:
                             if (Time.time < _at) return;
                             {
-                                var sh = ShipStatus.Instance;
+                                var sh = UCFast.Ship;
                                 string dir0 = System.IO.Path.Combine(BepInEx.Paths.GameRootPath, "UCShots");
                                 System.IO.Directory.CreateDirectory(dir0);
                                 ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir0, $"sleep_start_{DateTime.Now:HHmmss}.png"));
                                 UnknownsCollectionPlugin.Logger?.LogInfo($"[Sleepwalker] probe: ship {sh.GetIl2CppType().Name}, map type {(int)sh.Type}, rooms {sh.FastRooms?.Count ?? 0}, submerged {SubmergedCompatibility.IsSubmerged}");
                             }
-                            Probe(ShipStatus.Instance);
+                            Probe(UCFast.Ship);
                             _i = 0; _at = Time.time; _phase = 2;
                             break;
                         case 2:
                             if (Time.time < _at) return;
                             if (_i >= Pts.Count) { UnknownsCollectionPlugin.Logger?.LogInfo("[Sleepwalker] probe done"); _phase = 4; return; }
                             // offene Minispiele (Atlas laesst nach seinen Ansichtsfotos die Kameras offen) zuerst schliessen
-                            if (Minigame.Instance != null) { try { Minigame.Instance.ForceClose(); } catch { } _at = Time.time + 0.8f; return; }
+                            if (Minigame.Instance.Exists()) { try { Minigame.Instance.ForceClose(); } catch { } _at = Time.time + 0.8f; return; }
                             me.NetTransform.RpcSnapTo(Pts[_i].P);
                             _at = Time.time + 1.2f; _phase = 3;
                             break;
@@ -537,8 +536,8 @@ namespace UnknownsCollection {
                 Pts.Clear();
                 var reach = BuildReach(ship);
                 var anchors = new List<(Vector2 pos, float spread)>();
-                foreach (var c in UnityEngine.Object.FindObjectsOfType<Console>()) if (c != null) anchors.Add((c.transform.position, 1.3f));
-                if (ship.AllVents != null) foreach (var v in ship.AllVents) if (v != null) anchors.Add((v.transform.position, 0.4f));
+                foreach (var c in UnityEngine.Object.FindObjectsOfType<Console>()) if (c.Exists()) anchors.Add((c.WorldPos(), 1.3f));
+                if (ship.AllVents != null) foreach (var v in ship.AllVents) if (v.Exists()) anchors.Add((v.WorldPos(), 0.4f));
                 int accepted = 0, lost = 0, tries = 0;
                 while (accepted < 200 && tries < 5000 && anchors.Count > 0) {
                     tries++;
@@ -689,7 +688,7 @@ namespace UnknownsCollection {
         private static void StartFx() {
             StopFx();
             try {
-                var hud = FastDestroyableSingleton<HudManager>.Instance;
+                var hud = UCFast.Hud;   // may run without a HUD (Instance would build an empty one)
                 if (hud == null || hud.FullScreen == null) return;
                 blackOverlay = UnityEngine.Object.Instantiate(hud.FullScreen, hud.transform);
                 blackOverlay.name = "SleepwalkerWakeOverlay";
@@ -723,19 +722,19 @@ namespace UnknownsCollection {
             if (!fxRunning) return;
             try {
                 float t = Time.time - fxStart;
-                if (blackOverlay != null) {
+                if (blackOverlay.Exists()) {
                     float a = t < HoldBlack ? 1f : 1f - Mathf.Clamp01((t - HoldBlack) / FadeBlack);
                     // ease-out so the room "arrives" softly
                     a = a * a;
-                    blackOverlay.color = new Color(0f, 0f, 0f, a);
+                    blackOverlay.SetTint(new Color(0f, 0f, 0f, a));
                     if (a <= 0f) { UnityEngine.Object.Destroy(blackOverlay.gameObject); blackOverlay = null; }
                 }
-                if (wakeText != null) {
+                if (wakeText.Exists()) {
                     float a = Mathf.Clamp01(t / 0.5f) * (1f - Mathf.Clamp01((t - (TextLife - 0.7f)) / 0.7f));
                     wakeText.color = new Color(Color.r, Color.g, Color.b, a);
                     if (t >= TextLife) { UnityEngine.Object.Destroy(wakeText.gameObject); wakeText = null; }
                 }
-                if (blackOverlay == null && wakeText == null) fxRunning = false;
+                if (blackOverlay.Gone() && wakeText.Gone()) fxRunning = false;
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[Sleepwalker] wake FX tick failed: {e.Message}");
                 StopFx();
@@ -744,7 +743,7 @@ namespace UnknownsCollection {
 
         private static void StopFx() {
             fxRunning = false;
-            try { if (blackOverlay != null) UnityEngine.Object.Destroy(blackOverlay.gameObject); } catch { }
+            try { if (blackOverlay.Exists()) UnityEngine.Object.Destroy(blackOverlay.gameObject); } catch { }
             try { if (wakeText != null) UnityEngine.Object.Destroy(wakeText.gameObject); } catch { }
             blackOverlay = null;
             wakeText = null;
@@ -756,7 +755,7 @@ namespace UnknownsCollection {
             public static void Postfix(PlayerControl p, [HarmonyArgument(1)] bool showModifier,
                                         ref List<RoleInfo> __result) {
                 try {
-                    if (!active || sleepwalker == null || p == null || p != sleepwalker || __result == null) return;
+                    if (!active || sleepwalker.Gone() || p.Gone() || !UCFast.Same(p, sleepwalker) || __result == null) return;
                     if (!showModifier) return;
                     if (!__result.Contains(SleepwalkerInfo())) __result.Add(SleepwalkerInfo());
                 } catch (Exception e) {

@@ -37,7 +37,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Giant {
         // Earthy stone grey-brown: not the Mini's pale yellow, not a team colour.
-        public static readonly Color Color = new Color(0.62f, 0.50f, 0.36f);
+        public static readonly UnityEngine.Color Color = new Color(0.62f, 0.50f, 0.36f);
 
         // ---- Options (IDs 1763-1768) ----
         public static CustomOption SpawnRate;
@@ -89,10 +89,10 @@ namespace UnknownsCollection {
         public static void TryPatch(Harmony harmony) => UCRpc.Register(RpcId, HandleModuleRpc);
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+        private static bool AmHost() => UCFast.AmHost;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
-        public static bool IsGiant(PlayerControl p) => active && giant != null && p != null && p.PlayerId == giant.PlayerId;
+        public static bool IsGiant(PlayerControl p) => active && giant.Exists() && p.Exists() && p.PlayerId == giant.PlayerId;
         private static float SizeValue => Mathf.Clamp(Size?.getFloat() ?? 1.3f, 1f, 2f);
 
         // ---- RPC ----
@@ -117,7 +117,7 @@ namespace UnknownsCollection {
         }
 
         private static void RestoreNormalSize(PlayerControl p) {
-            if (p == null) return;   // Unity null too: a destroyed PlayerControl needs nothing
+            if (p.Gone()) return;   // Unity null too: a destroyed PlayerControl needs nothing
             try {
                 p.transform.localScale = new Vector3(0.7f, 0.7f, 1f);
                 var collider = p.Collider.CastFast<CircleCollider2D>();
@@ -174,14 +174,14 @@ namespace UnknownsCollection {
         // ---- Size: after TOR's own per-frame size reset ----
         // Whose look carries the Giant's body: the Giant himself, or a Morphling / Skinwalker wearing him.
         private static bool DrawnAsGiant(PlayerControl p) {
-            if (!active || giant == null || p == null) return false;
+            if (!active || giant.Gone() || p.Gone()) return false;
             if (p.PlayerId == giant.PlayerId) {
                 // the Giant himself, unless he is morphed into somebody else
-                if (Morphling.morphling != null && p == Morphling.morphling && Morphling.morphTimer > 0f) return false;
+                if (Morphling.morphling.Exists() && UCFast.Same(p, Morphling.morphling) && Morphling.morphTimer > 0f) return false;
                 if (Skinwalker.IsDisguised(p)) return false;
                 return true;
             }
-            if (Morphling.morphling != null && p == Morphling.morphling && Morphling.morphTarget == giant && Morphling.morphTimer > 0f) return true;
+            if (Morphling.morphling.Exists() && UCFast.Same(p, Morphling.morphling) && UCFast.Same(Morphling.morphTarget, giant) && Morphling.morphTimer > 0f) return true;
             return Skinwalker.WearsSkinOf(p, giant.PlayerId);
         }
 
@@ -196,9 +196,9 @@ namespace UnknownsCollection {
                     if (!DrawnAsGiant(p)) return;
                     if (Camouflager.camouflageTimer > 0f || Helpers.MushroomSabotageActive()) return;
                     float scale = 0.7f * SizeValue;
-                    p.transform.localScale = new Vector3(scale, scale, 1f);
+                    p.SetLocalScale(new Vector3(scale, scale, 1f));
                     var collider = p.Collider.CastFast<CircleCollider2D>();
-                    if (collider != null) collider.radius = Mini.defaultColliderRadius * 0.7f / scale;
+                    if (collider.Exists()) collider.radius = Mini.defaultColliderRadius * 0.7f / scale;
                 } catch { }
             }
         }
@@ -211,11 +211,11 @@ namespace UnknownsCollection {
         static class SpeedOwnerPatch {
             public static void Postfix(PlayerPhysics __instance) {
                 try {
-                    if (!active || !__instance.AmOwner || __instance.myPlayer == null || __instance.myPlayer.Data == null) return;
+                    if (!active || !__instance.Mine() || __instance.myPlayer.Gone() || __instance.myPlayer.Info().Gone()) return;
                     float m = SpeedMult(__instance.myPlayer);
                     if (Mathf.Abs(m - 1f) < 0.0001f) return;
-                    if (__instance.myPlayer.Data.IsDead || !__instance.myPlayer.CanMove) return;
-                    __instance.body.velocity *= m;
+                    if (__instance.myPlayer.Info().IsDead || !__instance.myPlayer.CanMove) return;
+                    __instance.body.ScaleVelocity(m);
                 } catch { }
             }
         }
@@ -224,11 +224,11 @@ namespace UnknownsCollection {
         static class SpeedRemotePatch {
             public static void Postfix(CustomNetworkTransform __instance) {
                 try {
-                    if (!active || __instance.AmOwner || __instance.myPlayer == null || __instance.myPlayer.Data == null) return;
+                    if (!active || __instance.Mine() || __instance.myPlayer.Gone() || __instance.myPlayer.Info().Gone()) return;
                     float m = SpeedMult(__instance.myPlayer);
                     if (Mathf.Abs(m - 1f) < 0.0001f) return;
-                    if (__instance.myPlayer.Data.IsDead) return;
-                    __instance.body.velocity *= m;
+                    if (__instance.myPlayer.Info().IsDead) return;
+                    __instance.body.ScaleVelocity(m);
                 } catch { }
             }
         }
@@ -244,7 +244,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, [HarmonyArgument(1)] bool showModifier, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || giant == null || p == null || p != giant || __result == null || !showModifier) return;
+                    if (!active || giant.Gone() || p.Gone() || !UCFast.Same(p, giant) || __result == null || !showModifier) return;
                     if (!__result.Contains(GiantInfo())) __result.Add(GiantInfo());
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Giant] RoleInfo postfix failed: {e}");

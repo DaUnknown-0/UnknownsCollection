@@ -31,7 +31,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Poisoner {
         // ---- Theme ----
-        public static readonly Color Color = Palette.ImpostorRed;
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed;
 
         // ---- Options (IDs 1430-1436) ----
         public static CustomOption SpawnRate;             // 1430 (header)
@@ -115,9 +115,8 @@ namespace UnknownsCollection {
         }
 
         // ---- Helpers ----
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool InMeeting() => UCFast.InMeeting;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
 
@@ -540,9 +539,9 @@ namespace UnknownsCollection {
         /// Fable review: both count as the healer that makes poison curable). Same answer on every
         /// client, both roles are synced.
         internal static PlayerControl Healer() {
-            if (Medic.medic != null && Medic.medic.Data != null && !Medic.medic.Data.Disconnected) return Medic.medic;
+            if (Medic.medic.Exists() && Medic.medic.Info().Exists() && !Medic.medic.Info().Disconnected) return Medic.medic;
             var pm = Paramedic.paramedic;
-            if (pm != null && pm.Data != null && !pm.Data.Disconnected) return pm;
+            if (pm.Exists() && pm.Info().Exists() && !pm.Info().Disconnected) return pm;
             return null;
         }
 
@@ -555,7 +554,7 @@ namespace UnknownsCollection {
         // differently at a glance from a flat, static aggressive kill-target outline.
         private static Color HealPulseColor() {
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 4f);
-            return Color.Lerp(new Color(0.10f, 0.5f, 0.20f), Color.green, pulse);
+            return Rgba.Lerp(new Color(0.10f, 0.5f, 0.20f), Rgba.green, pulse);
         }
 
         [HarmonyPatch(typeof(HudManager), nameof(HudManager.Start))]
@@ -571,12 +570,12 @@ namespace UnknownsCollection {
                             SendAntidote(antidoteTarget.PlayerId);
                             antidoteButton.Timer = 2f;
                         },
-                        () => active && poisonedReporters.Count > 0 && FindMedic() != null
-                              && PlayerControl.LocalPlayer != null
-                              && PlayerControl.LocalPlayer.PlayerId == Healer()?.PlayerId
-                              && !PlayerControl.LocalPlayer.Data.IsDead
+                        () => active && poisonedReporters.Count > 0 && FindMedic().Exists()
+                              && UCFast.Me.Exists()
+                              && UCFast.Me.PlayerId == Healer()?.PlayerId
+                              && !UCFast.Me.Info().IsDead
                               && antidoteUsesLeft > 0,
-                        () => PlayerControl.LocalPlayer.CanMove && antidoteTarget != null && !InMeeting(),
+                        () => UCFast.Me.CanMove && antidoteTarget.Exists() && !InMeeting(),
                         () => { },
                         sprite,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.upperRowRight,
@@ -595,21 +594,21 @@ namespace UnknownsCollection {
             public static void Postfix() {
                 try {
                     if (!active || poisonedReporters.Count == 0) return;
-                    if (PlayerControl.LocalPlayer == null) return;
-                    if (PlayerControl.LocalPlayer.PlayerId != Healer()?.PlayerId) return;
-                    if (PlayerControl.LocalPlayer.Data == null || PlayerControl.LocalPlayer.Data.IsDead) return;
+                    if (UCFast.Me.Gone()) return;
+                    if (UCFast.Me.PlayerId != Healer()?.PlayerId) return;
+                    if (UCFast.Me.Info().Gone() || UCFast.Me.Info().IsDead) return;
 
                     // Find nearest poisoned reporter
                     antidoteTarget = null;
                     float closest = 2f;
                     foreach (var kvp in poisonedReporters) {
-                        var p = Helpers.playerById(kvp.Key);
-                        if (p == null || !IsAlive(p)) continue;
-                        float d = Vector2.Distance(PlayerControl.LocalPlayer.GetTruePosition(), p.GetTruePosition());
+                        var p = UCFast.Player(kvp.Key);
+                        if (p.Gone() || !IsAlive(p)) continue;
+                        float d = Vector2.Distance(UCFast.Me.TruePos(), p.TruePos());
                         if (d < closest) { closest = d; antidoteTarget = p; }
                     }
 
-                    if (antidoteTarget != null && antidoteButton != null) {
+                    if (antidoteTarget.Exists() && antidoteButton != null) {
                         PlayerControlFixedUpdatePatch.setPlayerOutline(antidoteTarget, HealPulseColor());
                     }
                 } catch (Exception e) {
@@ -623,7 +622,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || poisoner == null || p == null || p != poisoner || __result == null) return;
+                    if (!active || poisoner.Gone() || p.Gone() || !UCFast.Same(p, poisoner) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) {

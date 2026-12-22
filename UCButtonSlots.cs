@@ -28,15 +28,21 @@ namespace UnknownsCollection {
         };
         private static readonly Vector3 Fallback = CustomButton.ButtonPositions.highRowRight + new Vector3(0f, 0.6f, 0f);
         private const float Eps = 0.25f;
-        private static readonly List<Vector3> vanilla = new List<Vector3>();
+        private static readonly List<Vector3> taken = new List<Vector3>();
 
-        private static List<Vector3> VanillaOffsets(HudManager hud) {
-            vanilla.Clear();
-            if (hud == null || hud.UseButton == null) return vanilla;
-            Vector3 anchor = hud.UseButton.transform.localPosition;
-            void Add(ActionButton b) { if (b != null && b.isActiveAndEnabled) vanilla.Add(b.transform.localPosition - anchor); }
+        // Everything visible in the grid except `button`, collected once per call.
+        private static List<Vector3> Taken(CustomButton button, HudManager hud) {
+            taken.Clear();
+            foreach (var b in CustomButton.buttons) {
+                if (b == null || b == button || b.mirror) continue;
+                if (b.actionButtonGameObject.Gone() || !b.actionButtonGameObject.IsOn()) continue;
+                taken.Add(b.PositionOffset);
+            }
+            if (hud.Gone() || hud.UseButton.Gone()) return taken;
+            Vector3 anchor = hud.UseButton.LocalPos();
+            void Add(ActionButton b) { if (b.Exists() && b.IsUp()) taken.Add(b.LocalPos() - anchor); }
             Add(hud.ImpostorVentButton); Add(hud.SabotageButton); Add(hud.AbilityButton); Add(hud.PetButton); Add(hud.KillButton);
-            return vanilla;
+            return taken;
         }
 
         private static bool Same(Vector3 a, Vector3 b) => Mathf.Abs(a.x - b.x) < Eps && Mathf.Abs(a.y - b.y) < Eps;
@@ -44,17 +50,12 @@ namespace UnknownsCollection {
         /// Moves `button` to the first free slot. Call it while the button is visible (per frame is
         /// fine: it only compares a few positions).
         internal static void Place(CustomButton button, Vector3[] slots = null) {
-            if (button == null || button.actionButtonGameObject == null || !button.actionButtonGameObject.activeSelf) return;
-            var occupied = VanillaOffsets(button.hudManager ?? HudManager.Instance);
+            if (button == null || button.actionButtonGameObject.Gone() || !button.actionButtonGameObject.IsOn()) return;
+            var occupied = Taken(button, button.hudManager ?? UCFast.Hud);
             Vector3 chosen = Fallback;
             foreach (var slot in slots ?? DefaultSlots) {
                 bool free = true;
-                foreach (var b in CustomButton.buttons) {
-                    if (b == null || b == button || b.mirror) continue;
-                    if (b.actionButtonGameObject == null || !b.actionButtonGameObject.activeSelf) continue;
-                    if (Same(b.PositionOffset, slot)) { free = false; break; }
-                }
-                if (free) foreach (var off in occupied) if (Same(off, slot)) { free = false; break; }
+                foreach (var off in occupied) if (Same(off, slot)) { free = false; break; }
                 if (free) { chosen = slot; break; }
             }
             button.PositionOffset = chosen;

@@ -147,8 +147,7 @@ namespace UnknownsCollection {
             } catch { return true; }
         }
 
-        public static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        public static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
 
         // A plain TOR Impostor (no special impostor role like Morphling/Bomber/...): its first RoleInfo
         // is exactly the Impostor entry. Excludes anyone already claimed by another UC role.

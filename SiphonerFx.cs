@@ -40,21 +40,21 @@ namespace UnknownsCollection {
         private static void Tick() {
             try {
                 bool show = Siphoner.DrainActive && Siphoner.IsLocalSiphoner()
-                            && PlayerControl.LocalPlayer != null
-                            && PlayerControl.LocalPlayer.Data != null
-                            && !PlayerControl.LocalPlayer.Data.IsDead
-                            && MeetingHud.Instance == null && ExileController.Instance == null;
+                            && UCFast.Me.Exists()
+                            && UCFast.Me.Info().Exists()
+                            && !UCFast.Me.Info().IsDead
+                            && !UCFast.InMeeting;
                 if (!show) {
-                    if (ringGo != null) ringGo.SetActive(false);
+                    if (ringGo.Exists()) ringGo.Show(false);
                     return;
                 }
-                if (ringGo == null) {
+                if (ringGo.Gone()) {
                     ringGo = new GameObject("SiphonerRangeRing") { layer = 11 };
                     ringParts = UCFx.MakeParts(ringGo, 14, i => UCFx.Dot);
                 }
-                ringGo.SetActive(true);
-                var pos = PlayerControl.LocalPlayer.GetTruePosition();
-                ringGo.transform.position = new Vector3(pos.x, pos.y, -1.3f);
+                ringGo.Show(true);
+                var pos = UCFast.Me.TruePos();
+                ringGo.SetWorldPos(new Vector3(pos.x, pos.y, -1.3f));
 
                 float range = Mathf.Max(0.1f, Siphoner.CurrentDrainRange());
                 float now = Time.time;
@@ -63,9 +63,9 @@ namespace UnknownsCollection {
                 for (int i = 0; i < ringParts.Length; i++) {
                     float a = (float)i / ringParts.Length * Mathf.PI * 2f + now * 0.5f;
                     float r = range * pulse;
-                    ringParts[i].transform.localPosition = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f);
-                    ringParts[i].transform.localScale = Vector3.one * 0.15f;
-                    ringParts[i].color = new Color(c.r, c.g, c.b, 0.30f + 0.14f * Flicker(i));
+                    ringParts[i].SetLocalPos(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f));
+                    ringParts[i].SetLocalScale(Vector3.one * 0.15f);
+                    ringParts[i].SetTint(new Color(c.r, c.g, c.b, 0.30f + 0.14f * Flicker(i)));
                 }
             } catch (Exception ex) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[Siphoner] fx tick failed: {ex.Message}");

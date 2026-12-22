@@ -53,7 +53,7 @@ namespace UnknownsCollection {
     public static class LastWords {
         // ---- Theme ----
         // Quill ink: a light steel blue, lighter and greyer than the King's royal blue.
-        public static readonly Color Color = new Color(0.45f, 0.62f, 0.90f);
+        public static readonly UnityEngine.Color Color = new Color(0.45f, 0.62f, 0.90f);
 
         // ---- Options (IDs 1675-1678) ----
         public static CustomOption SpawnRate;
@@ -127,12 +127,11 @@ namespace UnknownsCollection {
         public static bool MuteWhileTyping() => !typing;
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+        private static bool AmHost() => UCFast.AmHost;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalCarrier() =>
-            active && carrier != null && PlayerControl.LocalPlayer != null
-            && carrier.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(carrier);
         private static int Cap() => Mathf.Clamp((int)(MaxLength?.getFloat() ?? 120f), 10, HardCap);
 
         // ---- RPC ----
@@ -269,13 +268,13 @@ namespace UnknownsCollection {
         private static bool CanOpenBox() {
             try {
                 if (!IsLocalCarrier()) return false;
-                var me = PlayerControl.LocalPlayer;
-                if (me?.Data == null || me.Data.IsDead) return false;
-                if (ShipStatus.Instance == null) return false;
-                if (MeetingHud.Instance != null || ExileController.Instance != null) return false;
-                if (Minigame.Instance != null) return false;
+                var me = UCFast.Me;
+                if ((me?.Info()).Gone() || me.Info().IsDead) return false;
+                if (UCFast.Ship.Gone()) return false;
+                if (UCFast.InMeeting) return false;
+                if (Minigame.Instance.Exists()) return false;
                 var hud = FastDestroyableSingleton<HudManager>.Instance;
-                if (hud == null || hud.Chat == null) return false;
+                if (hud.Gone() || hud.Chat.Gone()) return false;
                 if (hud.Chat.IsOpenOrOpening) return false;
                 return true;
             } catch { return false; }
@@ -284,8 +283,8 @@ namespace UnknownsCollection {
         private static void Tick() {
             try {
                 if (typing) {
-                    if (box == null || !IsLocalCarrier() || PlayerControl.LocalPlayer?.Data == null
-                        || PlayerControl.LocalPlayer.Data.IsDead || MeetingHud.Instance != null) {
+                    if (box.Gone() || !IsLocalCarrier() || (UCFast.Me?.Info()).Gone()
+                        || UCFast.Me.Info().IsDead || UCFast.MeetingUp) {
                         CloseBox();
                     } else {
                         ReadKeyboard();
@@ -302,8 +301,8 @@ namespace UnknownsCollection {
         }
 
         private static void ReadKeyboard() {
-            var me = PlayerControl.LocalPlayer;
-            if (me != null) { me.moveable = false; pinnedByUs = true; }
+            var me = UCFast.Me;
+            if (me.Exists()) { me.moveable = false; pinnedByUs = true; }
             if (Input.GetKeyDown(KeyCode.Escape)) { CloseBox(); return; }
 
             string typed = Input.inputString;
@@ -347,7 +346,7 @@ namespace UnknownsCollection {
                       TextAlignmentOptions.Left).fontStyle = FontStyles.Bold;
                 var body = Box(card, new Vector2(0, 0), new Vector2(1, 1), new Vector2(0.5f, 0.5f),
                                new Vector2(0, -6), new Vector2(-36, -78), new Color(1f, 1f, 1f, 0.06f));
-                bodyLabel = Label(body, "", 20, Color.white, TextAlignmentOptions.TopLeft);
+                bodyLabel = Label(body, "", 20, Rgba.white, TextAlignmentOptions.TopLeft);
                 bodyLabel.margin = new Vector4(10, 8, 10, 8);
                 var foot = Box(card, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0),
                                new Vector2(0, 10), new Vector2(-36, 26), new Color(0, 0, 0, 0));
@@ -379,7 +378,7 @@ namespace UnknownsCollection {
         private static void CloseBox() {
             typing = false;
             buffer = "";
-            try { if (box != null) UnityEngine.Object.Destroy(box); } catch { }
+            try { if (box.Exists()) UnityEngine.Object.Destroy(box); } catch { }
             box = null;
             bodyLabel = null;
             countLabel = null;
@@ -444,7 +443,7 @@ namespace UnknownsCollection {
 
         private static void ShowHint(string line) {
             try {
-                var hud = FastDestroyableSingleton<HudManager>.Instance;
+                var hud = UCFast.Hud;   // may run without a HUD (Instance would build an empty one)
                 if (hud == null || hud.KillButton == null || hud.KillButton.cooldownTimerText == null) return;
                 if (hintText != null) UnityEngine.Object.Destroy(hintText.gameObject);
                 hintText = UnityEngine.Object.Instantiate(hud.KillButton.cooldownTimerText, hud.transform);
@@ -462,7 +461,7 @@ namespace UnknownsCollection {
         }
 
         private static void TickHint() {
-            if (hintText == null) return;
+            if (hintText.Gone()) return;
             float t = Time.time - hintStart;
             float a = Mathf.Clamp01(t / 0.4f) * (1f - Mathf.Clamp01((t - (HintLife - 0.8f)) / 0.8f));
             hintText.color = new Color(Color.r, Color.g, Color.b, a);
@@ -487,7 +486,7 @@ namespace UnknownsCollection {
         private static void TickPost() {
             if (postAt < 0f || Time.time < postAt) return;
             postAt = -1f;
-            if (posted || MeetingHud.Instance == null) return;
+            if (posted || !UCFast.MeetingUp) return;
             posted = true;
             PostAnonymous("\"" + ApplyChatCensor(words) + "\"");
             // A message "from yourself" raises no chat notification, so with the chat closed nobody
@@ -555,7 +554,7 @@ namespace UnknownsCollection {
             public static void Postfix(PlayerControl p, [HarmonyArgument(1)] bool showModifier,
                                         ref List<RoleInfo> __result) {
                 try {
-                    if (!active || carrier == null || p == null || p != carrier || __result == null) return;
+                    if (!active || carrier.Gone() || p.Gone() || !UCFast.Same(p, carrier) || __result == null) return;
                     if (!showModifier) return;
                     if (!__result.Contains(Info())) __result.Add(Info());
                 } catch (Exception e) {

@@ -78,12 +78,12 @@ namespace UnknownsCollection {
             bool open = false;
             for (int i = l.Count - 1; i >= 0; i--) {
                 var go = l[i];
-                if (go == null) { l.RemoveAt(i); continue; }
-                if (except != null && go.Pointer == except.Pointer) continue;
+                if (go.Gone()) { l.RemoveAt(i); continue; }
+                if (except.Exists() && go.Pointer == except.Pointer) continue;
                 try {
-                    if (!go.activeInHierarchy) continue;
+                    if (!go.IsOnInScene()) continue;
                     var cv = go.GetComponent<Canvas>();
-                    if (cv != null && !cv.enabled) continue;
+                    if (cv.Exists() && !cv.enabled) continue;
                     open = true;
                 } catch { }
             }

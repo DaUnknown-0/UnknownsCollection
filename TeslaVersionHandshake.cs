@@ -42,16 +42,16 @@ namespace UnknownsCollection {
         // version, mismatched module GUID.
         public static bool EveryoneHasMod() {
             try {
-                if (AmongUsClient.Instance == null) return true;
+                if (UCFast.Client.Gone()) return true;
                 var localV = UnknownsCollectionPlugin.Version;
                 var local3 = new Version(localV.Major, localV.Minor, localV.Build);
-                var allClients = AmongUsClient.Instance.allClients;
+                var allClients = UCFast.Client.allClients;
                 if (allClients == null) return true;
                 for (int i = 0; i < allClients.Count; i++) {
                     InnerNet.ClientData client = allClients[i];
-                    if (client == null || client.Character == null) continue;
-                    if (client.Id == AmongUsClient.Instance.ClientId) continue;
-                    if (client.Character == PlayerControl.LocalPlayer) continue;
+                    if (client == null || client.Character.Gone()) continue;
+                    if (client.Id == UCFast.Client.ClientId) continue;
+                    if (UCFast.Same(client.Character, UCFast.Me)) continue;
 
                     if (!playerVersions.TryGetValue(client.Id, out PlayerVersion pv)) return false;
                     if (local3.CompareTo(pv.version) != 0) return false;
@@ -212,7 +212,7 @@ namespace UnknownsCollection {
         private static void PublishSnapshot() {
             try {
                 if (!playerVersionsDirty) return;
-                if (AmongUsClient.Instance == null) return;
+                if (UCFast.Client.Gone()) return;
                 var status = new Dictionary<int, string>();
                 // 3-part local version, same as BuildMismatchMessage: the handshake only transmits
                 // Major.Minor.Build, so a 4-part test build must not read as "newer" than its own wire echo.
@@ -264,12 +264,12 @@ namespace UnknownsCollection {
             try {
                 if (resharesLeft <= 0) return;
                 if (Time.realtimeSinceStartup < nextReshareAt) return;
-                var client = AmongUsClient.Instance;
-                if (client == null || PlayerControl.LocalPlayer == null) return;
+                var client = UCFast.Client;
+                if (client.Gone() || UCFast.Me.Gone()) return;
 
                 bool missing = false;
                 foreach (InnerNet.ClientData c in client.allClients.ToArray()) {
-                    if (c == null || c.Character == null) continue;
+                    if (c == null || c.Character.Gone()) continue;
                     if (c.Id == client.ClientId) continue;
                     if (playerVersions.ContainsKey(c.Id)) continue;
                     missing = true;
@@ -321,17 +321,17 @@ namespace UnknownsCollection {
 
             [HarmonyPriority(Priority.Low)]
             public static void Postfix(GameStartManager __instance) {
-                if (PlayerControl.LocalPlayer != null && !versionSent) { versionSent = true; ShareVersion(); }
-                if (AmongUsClient.Instance == null) return;
+                if (UCFast.Me.Exists() && !versionSent) { versionSent = true; ShareVersion(); }
+                if (UCFast.Client.Gone()) return;
                 ReshareIfSomeoneIsMissing();
                 // F1: publish the snapshot every lobby frame (all clients, BEFORE the host-only
                 // return) so UsefulTORStuff's combined Mod-Check overview gets a UC column.
                 PublishSnapshot();
-                if (!AmongUsClient.Instance.AmHost) return;
+                if (!UCFast.Client.AmHost) return;
                 if (__instance.startState == GameStartManager.StartingStates.Countdown) return;
 
                 var text = __instance.GameStartText;
-                if (text == null) return;
+                if (text.Gone()) return;
                 // PERF: twenty option reads plus a walk over allClients (with a Version allocated
                 // per call) every host lobby frame - now four times a second. The warning appears
                 // at most a quarter second late, which nobody can tell apart from instant.
@@ -346,14 +346,14 @@ namespace UnknownsCollection {
                 string msg = $"<color=#FFA500FF>{UCLocalization.Tr("uc.lobby.role_enabled_warning")}</color>";
                 text.text = string.IsNullOrEmpty(text.text) ? msg : text.text + "\n" + msg;
                 var cam = Camera.main;
-                if (cam != null) {
+                if (cam.Exists()) {
                     Vector3 tl = cam.ViewportToWorldPoint(new Vector3(0f, 1f, 10f));
-                    tl.z = text.transform.position.z;
-                    text.transform.position = tl + new Vector3(0.7f, -0.5f, 0f);
+                    tl.z = text.transform.WorldPos().z;
+                    text.transform.SetWorldPos(tl + new Vector3(0.7f, -0.5f, 0f));
                 }
                 text.alignment = TMPro.TextAlignmentOptions.TopLeft;
                 text.rectTransform.pivot = new Vector2(0f, 1f);
-                __instance.GameStartTextParent.SetActive(true);
+                __instance.GameStartTextParent.Show(true);
             }
         }
 

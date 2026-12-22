@@ -47,12 +47,12 @@ namespace UnknownsCollection {
             public static void Postfix() {
                 if (!On) return;
                 try {
-                    var lp = PlayerControl.LocalPlayer;
-                    if (ShipStatus.Instance == null || lp == null) { at = -1f; stage = 0; return; }
+                    var lp = UCFast.Me;
+                    if (UCFast.Ship.Gone() || lp.Gone()) { at = -1f; stage = 0; return; }
                     if (at < 0f) { at = Time.realtimeSinceStartup + 10f; return; }
                     if (Time.realtimeSinceStartup < at) return;
-                    var dummies = PlayerControl.AllPlayerControls.ToArray()
-                        .Where(p => p != null && p.PlayerId != lp.PlayerId && p.Data != null && !p.Data.IsDead).ToList();
+                    var dummies = UCFast.Players
+                        .Where(p => p.Exists() && p.PlayerId != lp.PlayerId && p.Info().Exists() && !p.Info().IsDead).ToList();
                     if (stage == 0) {
                         stage = 1;
                         RoleManager.Instance.SetRole(lp, AmongUs.GameOptions.RoleTypes.Impostor);
@@ -101,26 +101,26 @@ namespace UnknownsCollection {
                         Log("emergency meeting requested.");
                         at = Time.realtimeSinceStartup + 6f;
                     } else if (stage == 2) {
-                        if (MeetingHud.Instance == null) { Log("no meeting yet."); at = Time.realtimeSinceStartup + 2f; return; }
+                        if (!UCFast.MeetingUp) { Log("no meeting yet."); at = Time.realtimeSinceStartup + 2f; return; }
                         stage = 3;
                         var send = typeof(Hypnotist).GetMethod("SendPick", BindingFlags.NonPublic | BindingFlags.Static);
                         send?.Invoke(null, new object[] { target });
-                        Log($"picked {target}; votes now {Votes(MeetingHud.Instance)}");
+                        Log($"picked {target}; votes now {Votes(UCFast.Meeting)}");
                         if (ExileMe) {
                             diagCasting = true;
-                            foreach (var d in dummies) MeetingHud.Instance.CastVote(d.PlayerId, lp.PlayerId);
-                            MeetingHud.Instance.CastVote(lp.PlayerId, lp.PlayerId);
+                            foreach (var d in dummies) UCFast.Meeting.CastVote(d.PlayerId, lp.PlayerId);
+                            UCFast.Meeting.CastVote(lp.PlayerId, lp.PlayerId);
                             diagCasting = false;
                             Log("exileme: everybody voted the local player.");
                         }
-                        else if (!Timeout) { MeetingHud.Instance.CmdCastVote(lp.PlayerId, 253); Log("local vote: skip."); }
+                        else if (!Timeout) { UCFast.Meeting.CmdCastVote(lp.PlayerId, 253); Log("local vote: skip."); }
                         else Log("timeout mode: no local vote, victim blocked.");
                         at = Time.realtimeSinceStartup + 2f;
                     } else if (stage == 3) {
                         if (!shotTaken) { shotTaken = true; ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "UC_vote_meeting.png")); }
                         // freeplay results wait for the Proceed button, so a finished count is enough
-                        if (MeetingHud.Instance != null && MeetingHud.Instance.state != MeetingHud.VoteStates.Results
-                            && MeetingHud.Instance.state != MeetingHud.VoteStates.Proceeding) { Log($"waiting, votes {Votes(MeetingHud.Instance)}, state {MeetingHud.Instance.state}"); at = Time.realtimeSinceStartup + 5f; return; }
+                        if (UCFast.MeetingUp && UCFast.Meeting.state != MeetingHud.VoteStates.Results
+                            && UCFast.Meeting.state != MeetingHud.VoteStates.Proceeding) { Log($"waiting, votes {Votes(UCFast.Meeting)}, state {UCFast.Meeting.state}"); at = Time.realtimeSinceStartup + 5f; return; }
                         stage = 4;
                         Log("count done.");
                         string shot = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "UC_vote_diag.png");

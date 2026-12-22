@@ -20,7 +20,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsCollection {
     public static class Bug {
-        public static readonly Color Color = new Color(0.20f, 1f, 0.35f);
+        public static readonly UnityEngine.Color Color = new Color(0.20f, 1f, 0.35f);
 
         public static CustomOption SpawnRate;
         public static CustomOption SpawnMinPlayers;
@@ -161,12 +161,11 @@ namespace UnknownsCollection {
             }
         }
 
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalBug() =>
-            bug != null && PlayerControl.LocalPlayer != null && bug.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            UCFast.IsMe(bug);
 
         private static MessageWriter BeginRpc(byte subtype) {
             MessageWriter w = UCRpc.Begin(RpcId); // shared UC channel; RpcId is the module byte
@@ -484,16 +483,16 @@ namespace UnknownsCollection {
             string txt;
             Color col;
             switch ((GameOverReason)originalReason) {
-                case GameOverReason.ImpostorByKill:     txt = "Impostors Win - By Kill";              col = Color.red;   break;
-                case GameOverReason.ImpostorBySabotage: txt = "Impostors Win - By Sabotage";          col = Color.red;   break;
-                case GameOverReason.ImpostorByVote:     txt = "Impostors Win - By Vote, Guess or DC"; col = Color.red;   break;
-                case GameOverReason.ImpostorDisconnect: txt = "Last Crewmate Disconnected";           col = Color.red;   break;
-                case GameOverReason.HumansByTask:       txt = "Crew Wins - Taskwin";                  col = Color.white; break;
+                case GameOverReason.ImpostorByKill:     txt = "Impostors Win - By Kill";              col = Rgba.red;   break;
+                case GameOverReason.ImpostorBySabotage: txt = "Impostors Win - By Sabotage";          col = Rgba.red;   break;
+                case GameOverReason.ImpostorByVote:     txt = "Impostors Win - By Vote, Guess or DC"; col = Rgba.red;   break;
+                case GameOverReason.ImpostorDisconnect: txt = "Last Crewmate Disconnected";           col = Rgba.red;   break;
+                case GameOverReason.HumansByTask:       txt = "Crew Wins - Taskwin";                  col = Rgba.white; break;
                 case GameOverReason.HumansByVote:
-                case GameOverReason.HumansDisconnect:   txt = "Crew Wins - No Evil Killers Left";     col = Color.white; break;
+                case GameOverReason.HumansDisconnect:   txt = "Crew Wins - No Evil Killers Left";     col = Rgba.white; break;
                 default:
                     if (originalReason == TeamJackalWinReason) { txt = "Team Jackal Wins"; col = Jackal.color; }
-                    else { txt = ""; col = Color.white; }
+                    else { txt = ""; col = Rgba.white; }
                     break;
             }
             if (txt.Length == 0) return;
@@ -532,12 +531,11 @@ namespace UnknownsCollection {
             bean.SetFlipX(true);
             bean.UpdateFromPlayerOutfit(bugWinnerData.Outfit, PlayerMaterial.MaskType.None, bugWinnerData.IsDead, true);
             if (bean.cosmetics != null && bean.cosmetics.nameText != null) {
-                bean.cosmetics.nameText.color = Color.white;
-                bean.cosmetics.nameText.transform.localScale =
-                    new Vector3(1f / podiumBeanScale.x, 1f / podiumBeanScale.y, 1f);
-                bean.cosmetics.nameText.transform.localPosition = new Vector3(
-                    bean.cosmetics.nameText.transform.localPosition.x,
-                    bean.cosmetics.nameText.transform.localPosition.y, -15f);
+                bean.cosmetics.nameText.color = Rgba.white;
+                bean.cosmetics.nameText.transform.SetLocalScale(new Vector3(1f / podiumBeanScale.x, 1f / podiumBeanScale.y, 1f));
+                bean.cosmetics.nameText.transform.SetLocalPos(new Vector3(
+                    bean.cosmetics.nameText.transform.LocalPos().x,
+                    bean.cosmetics.nameText.transform.LocalPos().y, -15f));
                 bean.cosmetics.nameText.text = bugWinnerData.PlayerName + $"\n{Helpers.cs(Color, BugInfo().name)}";
             }
             return bean;
@@ -659,7 +657,7 @@ namespace UnknownsCollection {
             }
 
             private void ClearGlitchTex() {
-                if (glitchTex == null) return;
+                if (glitchTex.Gone()) return;
                 var cols = glitchTex.width;
                 var rows = glitchTex.height;
                 var pixels = new Color32[cols * rows];
@@ -721,7 +719,7 @@ namespace UnknownsCollection {
 
             private void Update() {
                 try {
-                    if (mgr == null) return;
+                    if (mgr.Gone()) return;
                     float t = Time.time;
 
                     // After ~3-5s let the glitch settle into a calmer "system stabilizing" state:
@@ -731,25 +729,25 @@ namespace UnknownsCollection {
                     float elapsed = t - startTime;
                     float decay = elapsed < 3f ? 1f : Mathf.Lerp(1f, 0.22f, Mathf.Clamp01((elapsed - 3f) / 2f));
 
-                    if (mgr.BackgroundBar != null) {
+                    if (mgr.BackgroundBar.Exists()) {
                         float hue = Mathf.PingPong(t * 0.4f, 1f);
                         mgr.BackgroundBar.material.SetColor("_Color",
-                            Color.HSVToRGB(hue, 0.7f, 1f));
+                            Rgba.HSVToRGB(hue, 0.7f, 1f));
                     }
 
                     // Takeover extras (both no-ops in the legacy single-phase path):
                     // podium bean pops 0 -> full over 0.25s, hidden inside the opening glitch burst.
-                    if (podiumBean != null) {
+                    if (podiumBean.Exists()) {
                         float pp = Mathf.Clamp01(elapsed / 0.25f);
                         float ease = 1f - (1f - pp) * (1f - pp);
-                        podiumBean.transform.localScale = podiumBeanScale * ease;
+                        podiumBean.SetLocalScale(podiumBeanScale * ease);
                         if (pp >= 1f) podiumBean = null;
                     }
 
                     // Scramble-morph: over MorphDuration a growing share of characters locks onto the
                     // true outcome text (stable reveal order), the rest keeps glitching. Afterwards the
                     // target IS the base string and the pulse logic below owns the text again.
-                    if (morphTarget != null && mgr.WinText != null) {
+                    if (morphTarget != null && mgr.WinText.Exists()) {
                         mgr.WinText.richText = true;
                         float mp = elapsed / MorphDuration;
                         if (mp >= 1f) {
@@ -769,7 +767,7 @@ namespace UnknownsCollection {
                                 }
                             }
                             mgr.WinText.text = morphed;
-                            mgr.WinText.transform.localPosition = baseWinPos;
+                            mgr.WinText.transform.SetLocalPos(baseWinPos);
                         }
                     }
 
@@ -781,7 +779,7 @@ namespace UnknownsCollection {
 
                         // While the takeover morph runs it owns the win text; pulses keep driving the
                         // block glitches above, but must not overwrite the morph string.
-                        if (mgr.WinText != null && morphTarget == null) {
+                        if (mgr.WinText.Exists() && morphTarget == null) {
                             mgr.WinText.richText = true;
                             int len = baseWinStr?.Length ?? 10;
                             if (r < 3) {
@@ -819,7 +817,7 @@ namespace UnknownsCollection {
                                 }
                                 mgr.WinText.text = colored;
                             }
-                            mgr.WinText.transform.localPosition = baseWinPos;
+                            mgr.WinText.transform.SetLocalPos(baseWinPos);
                         }
                     }
 
@@ -828,16 +826,16 @@ namespace UnknownsCollection {
                         ClearGlitchTex();
                     }
 
-                    if (mgr.WinText != null) {
+                    if (mgr.WinText.Exists()) {
                         if (UnityEngine.Random.value < 0.015f * decay)
                             mgr.WinText.color = new Color(
                                 UnityEngine.Random.value, UnityEngine.Random.value,
                                 UnityEngine.Random.value, 1f);
                         else
-                            mgr.WinText.color = Color.white;
+                            mgr.WinText.color = Rgba.white;
                     }
 
-                    if (bonusText != null) {
+                    if (bonusText.Exists()) {
                         // Entry "materialize": ease scale + alpha in over ~0.35s from Start() - a no-op
                         // once entryEase reaches 1, so this only matters for the opening moment.
                         float entryT = Mathf.Clamp01((t - startTime) / 0.35f);
@@ -850,11 +848,11 @@ namespace UnknownsCollection {
                                 Mathf.Clamp01(Color.b + UnityEngine.Random.Range(-0.3f, 0.3f)))
                             : Color;
                         bonusText.color = new Color(target.r, target.g, target.b, entryEase);
-                        bonusText.transform.localScale = new Vector3(Mathf.Lerp(0.05f, 0.7f, entryEase), Mathf.Lerp(0.05f, 0.7f, entryEase), 1f);
+                        bonusText.transform.SetLocalScale(new Vector3(Mathf.Lerp(0.05f, 0.7f, entryEase), Mathf.Lerp(0.05f, 0.7f, entryEase), 1f));
                         // Re-anchored EVERY frame under the win text instead of restored to a position
                         // captured once: the scramble-morph changes the win text's own extents while
                         // this runs, so a frozen offset ends up inside it.
-                        bonusText.transform.position = BannerPos(mgr);
+                        bonusText.transform.SetWorldPos(BannerPos(mgr));
                     }
                 } catch { }
             }
@@ -876,7 +874,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || bug == null || p == null || p != bug || __result == null) return;
+                    if (!active || bug.Gone() || p.Gone() || !UCFast.Same(p, bug) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) {

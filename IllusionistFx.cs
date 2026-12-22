@@ -38,7 +38,7 @@ namespace UnknownsCollection {
 
         // Shared by both the materialize (Spawn) and dissolve (Despawn) beats - visually the two ends of
         // the same "illusion" bookend, just red/white instead of Poltergeist's violet/cyan.
-        public static void SpawnMaterializePoof(Vector2 at) => Spawn(at, 0.5f, 16);
+        public static void SpawnMaterializePoof(UnityEngine.Vector2 at) => Spawn(at, 0.5f, 16);
 
         private static void Spawn(Vector2 at, float life, int count) {
             try {
@@ -58,12 +58,13 @@ namespace UnknownsCollection {
         }
 
         private static void Tick() {
+            if (effects.Count == 0) return;
             try {
                 float now = Time.time;
                 for (int i = effects.Count - 1; i >= 0; i--) {
                     var e = effects[i];
-                    if (e.go == null || now - e.start >= e.life) {
-                        if (e.go != null) UnityEngine.Object.Destroy(e.go);
+                    if (e.go.Gone() || now - e.start >= e.life) {
+                        if (e.go.Exists()) UnityEngine.Object.Destroy(e.go);
                         effects.RemoveAt(i);
                         continue;
                     }
@@ -84,7 +85,7 @@ namespace UnknownsCollection {
         private static void Animate(Effect e, float t) {
             for (int i = 0; i < e.parts.Length; i++) {
                 var sr = e.parts[i];
-                if (sr == null) continue;
+                if (sr.Gone()) continue;
                 float u = Hash(e.seed + i);
                 float v = Hash(e.seed + i * 7 + 3);
                 float ang = u * Mathf.PI * 2f;
@@ -93,10 +94,10 @@ namespace UnknownsCollection {
                 float r = 0.12f + ease * (0.55f + 0.40f * v);
                 var pos = Rot(ang, r);
                 pos.y += ease * 0.40f; // slight buoyant drift
-                sr.transform.localPosition = pos;
-                sr.transform.localScale = Vector3.one * (0.26f + 0.18f * v) * (0.6f + t * 0.7f);
-                sr.color = Tint(Color.Lerp(White, Red, v * 0.6f), (1f - ease) * 0.9f);
-                if (i % 3 == 0) sr.color = Tint(White, Mathf.Clamp01(1f - t * 4f)); // brief core flash
+                sr.SetLocalPos(pos);
+                sr.SetLocalScale(Vector3.one * (0.26f + 0.18f * v) * (0.6f + t * 0.7f));
+                sr.SetTint(Tint(Color.Lerp(White, Red, v * 0.6f), (1f - ease) * 0.9f));
+                if (i % 3 == 0) sr.SetTint(Tint(White, Mathf.Clamp01(1f - t * 4f))); // brief core flash
             }
         }
 

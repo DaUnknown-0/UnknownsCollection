@@ -47,7 +47,7 @@ namespace UnknownsCollection {
 
         private static bool Finished(Entry e) {
             try {
-                if (e.Controller == null) return true;   // Unity null: the coroutine destroyed it
+                if (e.Controller.Gone()) return true;   // Unity null: the coroutine destroyed it
             } catch {
                 return true;
             }

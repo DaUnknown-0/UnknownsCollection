@@ -44,16 +44,17 @@ namespace UnknownsCollection {
         }
         private static readonly List<Effect> effects = new();
 
-        public static void SpawnExplosion(Vector2 at) => Spawn(0, at, 1.15f, 22);
-        public static void SpawnHandoffWisp(Vector2 at) => Spawn(1, at, 0.55f, 10);
+        public static void SpawnExplosion(UnityEngine.Vector2 at) => Spawn(0, at, 1.15f, 22);
+        public static void SpawnHandoffWisp(UnityEngine.Vector2 at) => Spawn(1, at, 0.55f, 10);
 
         public static void Tick() {
+            if (effects.Count == 0) return;
             try {
                 float now = Time.time;
                 for (int i = effects.Count - 1; i >= 0; i--) {
                     var e = effects[i];
-                    if (e.go == null || now - e.start >= e.life) {
-                        if (e.go != null) UnityEngine.Object.Destroy(e.go);
+                    if (e.go.Gone() || now - e.start >= e.life) {
+                        if (e.go.Exists()) UnityEngine.Object.Destroy(e.go);
                         effects.RemoveAt(i);
                         continue;
                     }
@@ -95,7 +96,7 @@ namespace UnknownsCollection {
         private static void Animate(Effect e, float t) {
             for (int i = 0; i < e.parts.Length; i++) {
                 var sr = e.parts[i];
-                if (sr == null) continue;
+                if (sr.Gone()) continue;
                 float u = Hash(e.seed + i);          // stable per-particle random 0..1
                 float v = Hash(e.seed + i * 7 + 3);
                 float ang = u * Mathf.PI * 2f;
@@ -105,35 +106,35 @@ namespace UnknownsCollection {
                     if (m == 0) { // shockwave streaks: fast radial burst, quick fade
                         float ease = 1f - (1f - t) * (1f - t);
                         float r = ease * (1.1f + 0.6f * v);
-                        sr.transform.localPosition = Rot(ang, r);
+                        sr.SetLocalPos(Rot(ang, r));
                         sr.transform.localRotation = Quaternion.Euler(0, 0, ang * Mathf.Rad2Deg);
-                        sr.transform.localScale = new Vector3(0.55f * (1f - t * 0.4f), 0.12f, 1f);
-                        sr.color = Tint(Color.Lerp(Color.white, Orange, 0.6f), Mathf.Clamp01(1f - t * 1.6f));
+                        sr.SetLocalScale(new Vector3(0.55f * (1f - t * 0.4f), 0.12f, 1f));
+                        sr.SetTint(Tint(Color.Lerp(Color.white, Orange, 0.6f), Mathf.Clamp01(1f - t * 1.6f)));
                     } else if (m == 1) { // smoke: slow drifting puffs that linger and rise
                         float rise = t * (0.6f + 0.4f * v);
                         float r = 0.15f + t * (0.35f + 0.3f * v);
                         var pos = Rot(ang, r);
                         pos.y += rise;
-                        sr.transform.localPosition = pos;
-                        sr.transform.localScale = Vector3.one * (0.35f + 0.25f * v) * (0.5f + t);
-                        sr.color = Tint(Soot, (1f - t) * 0.55f);
+                        sr.SetLocalPos(pos);
+                        sr.SetLocalScale(Vector3.one * (0.35f + 0.25f * v) * (0.5f + t));
+                        sr.SetTint(Tint(Soot, (1f - t) * 0.55f));
                     } else { // embers: quick outward pop, fall/fade fast
                         float ease = 1f - (1f - t) * (1f - t);
                         float r = ease * (0.5f + 0.7f * v);
                         var pos = Rot(ang, r);
                         pos.y += -t * 0.15f + Mathf.Sin(ang) * 0.05f;
-                        sr.transform.localPosition = pos;
-                        sr.transform.localScale = Vector3.one * (0.16f + 0.12f * v) * (1f - t * 0.6f);
-                        sr.color = Tint(Color.Lerp(Red, Orange, v), Mathf.Clamp01(1f - t * 1.3f));
+                        sr.SetLocalPos(pos);
+                        sr.SetLocalScale(Vector3.one * (0.16f + 0.12f * v) * (1f - t * 0.6f));
+                        sr.SetTint(Tint(Color.Lerp(Red, Orange, v), Mathf.Clamp01(1f - t * 1.3f)));
                     }
                 } else { // handoff wisp: tiny, quick puff right at the pass point
                     float ease = 1f - (1f - t) * (1f - t);
                     float r = 0.08f + ease * (0.22f + 0.15f * v);
                     var pos = Rot(ang, r);
                     pos.y += ease * 0.12f;
-                    sr.transform.localPosition = pos;
-                    sr.transform.localScale = Vector3.one * (0.13f + 0.08f * v) * (1f - t * 0.5f);
-                    sr.color = Tint(Color.Lerp(Orange, Color.white, v * 0.4f), (1f - t) * 0.7f);
+                    sr.SetLocalPos(pos);
+                    sr.SetLocalScale(Vector3.one * (0.13f + 0.08f * v) * (1f - t * 0.5f));
+                    sr.SetTint(Tint(Color.Lerp(Orange, Color.white, v * 0.4f), (1f - t) * 0.7f));
                 }
             }
         }

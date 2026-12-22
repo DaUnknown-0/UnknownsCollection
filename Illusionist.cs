@@ -34,7 +34,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Illusionist {
         // ---- Theme ----
-        public static readonly Color Color = Palette.ImpostorRed; // impostor role -> red role tag
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed; // impostor role -> red role tag
         public const float SampleInterval = 0.1f;                 // path sampling resolution
 
         // ---- Options (IDs 1450-1455) ----
@@ -49,11 +49,11 @@ namespace UnknownsCollection {
         public static PlayerControl illusionist;
         public static bool active;
 
-        private static readonly List<Vector2> recordBuffer = new();
+        private static readonly List<UnityEngine.Vector2> recordBuffer = new();
         private static readonly List<bool> ventBuffer = new(); // per-sample "in a vent" flag, parallel to recordBuffer
 
         // Receiver-side reassembly buffer for the chunked clone-path RPC (see SendSpawnClone).
-        private static readonly List<Vector2> rxPts = new();
+        private static readonly List<UnityEngine.Vector2> rxPts = new();
         private static readonly List<bool> rxVnt = new();
         private static bool recording;
         private static float recordStart;
@@ -105,13 +105,12 @@ namespace UnknownsCollection {
         // ====================================================================
         // Helpers
         // ====================================================================
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool InMeeting() => UCFast.InMeeting;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalIllusionist() =>
-            illusionist != null && PlayerControl.LocalPlayer != null && illusionist.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            UCFast.IsMe(illusionist);
         private static float RecordLengthValue() => RecordLength != null ? RecordLength.getFloat() : 8f;
 
         private static float KillRange() =>
@@ -136,7 +135,7 @@ namespace UnknownsCollection {
             } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogError($"[Illusionist] SendSetIllusionist failed: {e}"); }
         }
 
-        private static void SendSpawnClone(List<Vector2> pts, List<bool> ventFlags) {
+        private static void SendSpawnClone(List<UnityEngine.Vector2> pts, List<bool> ventFlags) {
             try {
                 // A full recording can be up to RecordLength/SampleInterval samples (e.g. 20s/0.1s =
                 // 200) at 9 bytes each (2 floats + 1 bool) ~= 1.8 KB - well over Among Us' per-RPC
@@ -249,7 +248,7 @@ namespace UnknownsCollection {
                         }
                         if (last) {
                             if (UCRpc.RequireOwnerOrHost(illusionist, "Illusionist.SpawnClone")) {
-                                IllusionistClone.Spawn(new List<Vector2>(rxPts), new List<bool>(rxVnt), SampleInterval);
+                                IllusionistClone.Spawn(new List<UnityEngine.Vector2>(rxPts), new List<bool>(rxVnt), SampleInterval);
                                 rxPts.Clear(); rxVnt.Clear();
                             }
                         }
@@ -348,10 +347,10 @@ namespace UnknownsCollection {
                     TickRecordIndicator();
 
                     if (!IsLocalIllusionist() || !recording || InMeeting()) return;
-                    var me = PlayerControl.LocalPlayer;
+                    var me = UCFast.Me;
                     if (!IsAlive(me)) { recording = false; return; }
                     if (Time.time - lastSample >= SampleInterval) {
-                        recordBuffer.Add(me.GetTruePosition());
+                        recordBuffer.Add(me.TruePos());
                         ventBuffer.Add(me.inVent);
                         // Fixed grid, like the clone's replay (interval = SampleInterval): Time.time would
                         // drift to the frame raster and the clone ran faster than the recorded path. A
@@ -526,7 +525,7 @@ namespace UnknownsCollection {
         private static TMPro.TextMeshPro recordIndicatorText;
 
         private static void EnsureRecordIndicator() {
-            if (recordIndicatorText != null) return;
+            if (recordIndicatorText.Exists()) return;
             var hud = HudManager.Instance;
             if (hud == null) return;
             var go = new GameObject("IllusionistRecordIndicator");
@@ -544,13 +543,13 @@ namespace UnknownsCollection {
         private static void TickRecordIndicator() {
             bool show = active && recording && IsLocalIllusionist();
             if (!show) {
-                if (recordIndicatorText != null && recordIndicatorText.gameObject.activeSelf)
-                    recordIndicatorText.gameObject.SetActive(false);
+                if (recordIndicatorText.Exists() && recordIndicatorText.IsOn())
+                    recordIndicatorText.Show(false);
                 return;
             }
             EnsureRecordIndicator();
-            if (recordIndicatorText == null) return;
-            recordIndicatorText.gameObject.SetActive(true);
+            if (recordIndicatorText.Gone()) return;
+            recordIndicatorText.Show(true);
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
             recordIndicatorText.color = new Color(1f, 0.15f, 0.15f, Mathf.Lerp(0.45f, 1f, pulse));
         }
@@ -579,8 +578,8 @@ namespace UnknownsCollection {
                             lastSample = 0f;
                         },
                         () => active && IsLocalIllusionist()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => PlayerControl.LocalPlayer.CanMove,
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => UCFast.Me.CanMove,
                         () => { },
                         recordSprite,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.lowerRowLeft,
@@ -591,12 +590,12 @@ namespace UnknownsCollection {
                     playbackButton = new TheOtherRoles.Objects.CustomButton(
                         () => { // OnClick: spawn the clone from the recorded path
                             if (recording || recordBuffer.Count == 0) return;
-                            SendSpawnClone(new List<Vector2>(recordBuffer), new List<bool>(ventBuffer));
+                            SendSpawnClone(new List<UnityEngine.Vector2>(recordBuffer), new List<bool>(ventBuffer));
                             playbackButton.Timer = playbackButton.MaxTimer;
                         },
                         () => active && IsLocalIllusionist() && !recording && recordBuffer.Count > 0
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => PlayerControl.LocalPlayer.CanMove,
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => UCFast.Me.CanMove,
                         () => { },
                         playbackSprite,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.lowerRowCenter,
@@ -616,7 +615,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || illusionist == null || p == null || p != illusionist || __result == null) return;
+                    if (!active || illusionist.Gone() || p.Gone() || !UCFast.Same(p, illusionist) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) {

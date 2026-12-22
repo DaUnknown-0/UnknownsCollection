@@ -53,13 +53,13 @@ namespace UnknownsCollection {
         static class TickPatch {
             public static void Postfix(HudManager __instance) {
                 try {
-                    if (!introDone || Time.time < nextCheck || __instance == null) return;
+                    if (!introDone || Time.time < nextCheck || __instance.Gone()) return;
                     nextCheck = Time.time + 0.5f;
-                    var lp = PlayerControl.LocalPlayer;
-                    if (lp == null || lp.Data == null || lp.Data.IsDead || MeetingHud.Instance != null) return;
-                    if (bottomLeftField == null || bottomLeftField.GetValue(null) is not Vector3 bottomLeft) return;
-                    if (Arsonist.arsonist != null && Arsonist.arsonist.PlayerId == lp.PlayerId) ArsonistIcons(lp, bottomLeft);
-                    if (BountyHunter.bountyHunter != null && BountyHunter.bountyHunter.PlayerId == lp.PlayerId) BountyText(__instance, bottomLeft);
+                    var lp = UCFast.Me;
+                    if (lp.Gone() || lp.Info().Gone() || lp.Info().IsDead || UCFast.MeetingUp) return;
+                    if (bottomLeftField == null || bottomLeftField.GetValue(null) is not UnityEngine.Vector3 bottomLeft) return;
+                    if (Arsonist.arsonist.Exists() && Arsonist.arsonist.PlayerId == lp.PlayerId) ArsonistIcons(lp, bottomLeft);
+                    if (BountyHunter.bountyHunter.Exists() && BountyHunter.bountyHunter.PlayerId == lp.PlayerId) BountyText(__instance, bottomLeft);
                 } catch { }
             }
         }
@@ -67,28 +67,28 @@ namespace UnknownsCollection {
         private static void ArsonistIcons(PlayerControl lp, Vector3 bottomLeft) {
             if (iconsField?.GetValue(null) is not System.Collections.Generic.Dictionary<byte, PoolablePlayer> icons) return;
             if (icons.Count == 0) return;
-            foreach (var p in PlayerControl.AllPlayerControls)
-                if (p != null && p.PlayerId != lp.PlayerId && icons.TryGetValue(p.PlayerId, out var pp) && pp != null && pp.gameObject.activeSelf)
+            foreach (var p in UCFast.Players)
+                if (p.Exists() && p.PlayerId != lp.PlayerId && icons.TryGetValue(p.PlayerId, out var pp) && pp.Exists() && pp.IsOn())
                     return;   // TOR's own row is there
             int counter = 0;
-            foreach (var p in PlayerControl.AllPlayerControls) {
-                if (p == null || p.PlayerId == lp.PlayerId || !icons.TryGetValue(p.PlayerId, out var pp) || pp == null) continue;
-                pp.transform.localPosition = bottomLeft + new Vector3(-0.25f, -0.25f, 0) + Vector3.right * counter++ * 0.35f;
-                pp.transform.localScale = Vector3.one * 0.2f;
-                bool doused = Arsonist.dousedPlayers.Exists(d => d != null && d.PlayerId == p.PlayerId);
+            foreach (var p in UCFast.Players) {
+                if (p.Gone() || p.PlayerId == lp.PlayerId || !icons.TryGetValue(p.PlayerId, out var pp) || pp.Gone()) continue;
+                pp.SetLocalPos(bottomLeft + new Vector3(-0.25f, -0.25f, 0) + Vector3.right * counter++ * 0.35f);
+                pp.SetLocalScale(Vector3.one * 0.2f);
+                bool doused = Arsonist.dousedPlayers.Exists(d => d.Exists() && d.PlayerId == p.PlayerId);
                 pp.setSemiTransparent(!doused);
-                pp.gameObject.SetActive(p.Data != null && !p.Data.Disconnected && !p.Data.IsDead);
+                pp.Show(p.Info().Exists() && !p.Info().Disconnected && !p.Info().IsDead);
             }
             UnknownsCollectionPlugin.Logger?.LogInfo("[LateRoleIntro] Arsonist assigned after the intro: douse icons laid out.");
         }
 
         private static void BountyText(HudManager hud, Vector3 bottomLeft) {
-            if (BountyHunter.cooldownText != null || hud.KillButton == null) return;
+            if (BountyHunter.cooldownText.Exists() || hud.KillButton.Gone()) return;
             var t = UnityEngine.Object.Instantiate(hud.KillButton.cooldownTimerText, hud.transform);
             t.alignment = TMPro.TextAlignmentOptions.Center;
-            t.transform.localPosition = bottomLeft + new Vector3(0f, -0.35f, -62f);
-            t.transform.localScale = Vector3.one * 0.4f;
-            t.gameObject.SetActive(true);
+            t.transform.SetLocalPos(bottomLeft + new Vector3(0f, -0.35f, -62f));
+            t.transform.SetLocalScale(Vector3.one * 0.4f);
+            t.Show(true);
             BountyHunter.cooldownText = t;
             UnknownsCollectionPlugin.Logger?.LogInfo("[LateRoleIntro] Bounty Hunter assigned after the intro: countdown created.");
         }

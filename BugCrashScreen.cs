@@ -237,9 +237,9 @@ namespace UnknownsCollection {
         }
 
         private static void Tick() {
-            var me = PlayerControl.LocalPlayer;
+            var me = UCFast.Me;
             // the lobby gag runs without a meeting (and a lobby player is never dead)
-            if (root == null || (!lobbyGag && MeetingHud.Instance == null) || me == null || me.Data == null || (!lobbyGag && me.Data.IsDead)) { Close(); return; }
+            if (root.Gone() || (!lobbyGag && !UCFast.MeetingUp) || me.Gone() || me.Info().Gone() || (!lobbyGag && me.Info().IsDead)) { Close(); return; }
             if (Blocking) CloseChat();
             if ((phase == Phase.Glitch || phase == Phase.Blue) && Time.time >= nextHush) HushMusic();
             switch (phase) {
@@ -482,7 +482,7 @@ namespace UnknownsCollection {
             rebootLeft -= Time.deltaTime;
             if (rebootLeft <= 0f) { FinishWatch(); return; }
             if (watchDirty) RenderWatch();
-            if (biosTime != null) {
+            if (biosTime.Exists()) {
                 biosTime.text = Tr("time", Mathf.CeilToInt(rebootLeft));
                 biosTime.color = rebootLeft > 3f || Mathf.Repeat(Time.time, 0.5f) < 0.3f ? BiosGrey : Bad;
             }

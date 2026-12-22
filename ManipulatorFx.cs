@@ -95,16 +95,16 @@ namespace UnknownsCollection {
                 if (!Manipulator.IsLocalManipulator()) { Clear(); return; }
 
                 float now = Time.time;
-                var local = PlayerControl.LocalPlayer;
-                Vector2 at = local != null ? local.GetTruePosition() : Vector2.zero;
+                var local = UCFast.Me;
+                Vector2 at = local.Exists() ? local.TruePos() : Vector2.zero;
                 for (int i = swirls.Count - 1; i >= 0; i--) {
                     var s = swirls[i];
-                    if (s.go == null || now - s.start >= s.life) {
-                        if (s.go != null) UnityEngine.Object.Destroy(s.go);
+                    if (s.go.Gone() || now - s.start >= s.life) {
+                        if (s.go.Exists()) UnityEngine.Object.Destroy(s.go);
                         swirls.RemoveAt(i);
                         continue;
                     }
-                    s.go.transform.position = new Vector3(at.x, at.y, -1.5f);
+                    s.go.SetWorldPos(new Vector3(at.x, at.y, -1.5f));
                     Animate(s, (now - s.start) / s.life);
                 }
             } catch (Exception e) {
@@ -124,7 +124,7 @@ namespace UnknownsCollection {
         private static void Animate(Swirl s, float t) {
             for (int i = 0; i < s.parts.Length; i++) {
                 var sr = s.parts[i];
-                if (sr == null) continue;
+                if (sr.Gone()) continue;
                 float u = Hash(s.seed + i);
                 float v = Hash(s.seed + i * 7 + 3);
                 // Glitch jitter: discrete-feeling jumps (re-hashed every ~1/14th of the lifetime)
@@ -134,17 +134,17 @@ namespace UnknownsCollection {
                 float ang = u * Mathf.PI * 2f + t * (6f + v * 4f);
                 float r = 0.26f + 0.20f * v + (jitterU - 0.5f) * 0.16f;
                 var pos = new Vector3(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r * 0.8f + 0.15f, 0f);
-                sr.transform.localPosition = pos;
+                sr.SetLocalPos(pos);
 
                 bool isStreak = i % 3 == 0;
                 if (isStreak) {
-                    sr.transform.localScale = new Vector3(0.26f * (1f - t * 0.3f), 0.06f, 1f);
+                    sr.SetLocalScale(new Vector3(0.26f * (1f - t * 0.3f), 0.06f, 1f));
                     sr.transform.localRotation = Quaternion.Euler(0, 0, jitterU * 360f);
                 } else {
-                    sr.transform.localScale = Vector3.one * (0.13f + 0.09f * v) * (1f - t * 0.4f);
+                    sr.SetLocalScale(Vector3.one * (0.13f + 0.09f * v) * (1f - t * 0.4f));
                 }
                 float fade = (1f - t) * (0.5f + 0.5f * Flicker(i, 20f));
-                sr.color = Tint(Color.Lerp(Red, Violet, u), fade);
+                sr.SetTint(Tint(Color.Lerp(Red, Violet, u), fade));
             }
         }
 

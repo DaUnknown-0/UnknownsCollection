@@ -92,7 +92,7 @@ namespace UnknownsCollection {
         // ---- Theme ----
         // Grave moss: darker and dirtier than the Gambler's casino green and the Medic's teal,
         // so the three greens never read as the same role at name-tag size.
-        public static readonly Color Color = new Color(0.42f, 0.58f, 0.29f);
+        public static readonly UnityEngine.Color Color = new Color(0.42f, 0.58f, 0.29f);
 
         // ---- Options (IDs 1625-1634) ----
         public static CustomOption SpawnRate;
@@ -124,10 +124,9 @@ namespace UnknownsCollection {
         /// A thrall raised from an impostor: Crewmate role now, but the impostors still see him red.
         public static bool ShownAsImpostor(byte playerId) => active && impostorThralls.Contains(playerId);
         public static bool IsLocalNecromancer() =>
-            active && necromancer != null && PlayerControl.LocalPlayer != null
-            && necromancer.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(necromancer);
         private static bool IsLocalThrall() =>
-            PlayerControl.LocalPlayer != null && IsThrall(PlayerControl.LocalPlayer.PlayerId);
+            UCFast.Me.Exists() && IsThrall(UCFast.Me.PlayerId);
 
         // Local channel state (Necromancer's client only) - the Collector's channel pattern.
         private static bool channeling;
@@ -224,12 +223,11 @@ namespace UnknownsCollection {
         }
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool InMeeting() => UCFast.InMeeting;
 
         // The Poltergeist's promotion trigger stands down while an excluding Necromancer is in play
         // (both roles feed on the round's first deaths).
@@ -529,7 +527,7 @@ namespace UnknownsCollection {
             float window = Freshness?.getFloat() ?? 60f;
             try {
                 foreach (var db in GetDeadBodies()) {
-                    if (db == null) continue;   // entry may be a since-removed (reported/cleaned) body
+                    if (db.Gone()) continue;   // entry may be a since-removed (reported/cleaned) body
                     if (!deathAt.TryGetValue(db.ParentId, out float t0)) continue;
                     if (Time.time - t0 > window) continue;   // gone cold
                     float d = Vector2.Distance(from, (Vector2)db.TruePosition);
@@ -558,10 +556,10 @@ namespace UnknownsCollection {
                                 $"[Necromancer] channel started on corpse of player {body.ParentId}.");
                         },
                         () => IsLocalNecromancer()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
                         () => channeling
-                              || (PlayerControl.LocalPlayer.CanMove
-                                  && NearestFreshBody(PlayerControl.LocalPlayer.GetTruePosition(), RaiseRange) != null),
+                              || (UCFast.Me.CanMove
+                                  && NearestFreshBody(UCFast.Me.TruePos(), RaiseRange).Exists()),
                         () => { channeling = false; },
                         UCAssets.NecromancerIcon,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.lowerRowRight,
@@ -589,7 +587,7 @@ namespace UnknownsCollection {
                     nextTick = Time.realtimeSinceStartup + 0.5f;
 
                     // Exile just ended -> the ratio may have flipped; evaluate for a short window.
-                    bool exiling = ExileController.Instance != null;
+                    bool exiling = UCFast.ExileUp;
                     if (exileWasActive && !exiling) winCheckUntil = Time.time + 5f;
                     exileWasActive = exiling;
 
@@ -607,7 +605,7 @@ namespace UnknownsCollection {
             if (channeling) {
                 float dur = RaiseDuration?.getFloat() ?? 3f;
                 float progress = (Time.time - channelStart) / dur;
-                bool moved = Vector2.Distance(PlayerControl.LocalPlayer.GetTruePosition(), channelStartPos) > 0.5f;
+                bool moved = Vector2.Distance(UCFast.Me.TruePos(), channelStartPos) > 0.5f;
                 bool bodyGone = true;
                 try {
                     // Uses the shared 0.2s cache, not a raw scene scan: ChannelTick runs BEFORE the
@@ -616,9 +614,9 @@ namespace UnknownsCollection {
                     // call site was missed then. Destroyed bodies still read as null, which the
                     // existing check below already handles.
                     foreach (var db in GetDeadBodies())
-                        if (db != null && db.ParentId == channelTargetId) { bodyGone = false; break; }
+                        if (db.Exists() && db.ParentId == channelTargetId) { bodyGone = false; break; }
                 } catch { }
-                bool blocked = InMeeting() || PlayerControl.LocalPlayer.Data.IsDead;
+                bool blocked = InMeeting() || UCFast.Me.Info().IsDead;
                 if (moved || bodyGone || blocked) {
                     channeling = false;
                     // Same feedback grammar as the Collector: warm = you broke it, cool = the corpse
@@ -635,14 +633,14 @@ namespace UnknownsCollection {
                     }
                 } else if (raiseButton != null) {
                     raiseButton.buttonText = UCLocalization.Tr("uc.ui.necromancer.button_raise_progress", (int)(progress * 100));
-                    if (raiseButton.actionButtonRenderer != null)
-                        raiseButton.actionButtonRenderer.color = UnityEngine.Color.Lerp(
-                            Palette.EnabledColor, Color, Mathf.Clamp01(progress));
+                    if (raiseButton.actionButtonRenderer.Exists())
+                        raiseButton.actionButtonRenderer.SetTint(Rgba.Lerp(
+                            Palette.EnabledColor, Color, Mathf.Clamp01(progress)));
                 }
             } else if (raiseButton != null && UCLabelThrottle.Due("necromancer.army")) {
                 // Throttled: the count itself is the expensive part (a playerById scan per thrall),
                 // so the gate has to sit in front of it, not around the assignment (AUDIT-2026-08-16).
-                int alive = thralls.Count(id => IsAlive(Helpers.playerById(id)));
+                int alive = thralls.Count(id => IsAlive(UCFast.Player(id)));
                 raiseButton.buttonText = UCLocalization.Tr("uc.ui.necromancer.button_army_count", alive);
             }
         }
@@ -659,17 +657,17 @@ namespace UnknownsCollection {
 
                 if (amNecro) {
                     foreach (byte id in thralls) {
-                        var p = Helpers.playerById(id);
-                        if (p?.cosmetics?.nameText != null) p.cosmetics.nameText.color = Color;
+                        var p = UCFast.Player(id);
+                        if ((p?.cosmetics?.nameText).Exists()) p.cosmetics.nameText.color = Color;
                     }
-                } else if (necromancer?.cosmetics?.nameText != null) {
+                } else if ((necromancer?.cosmetics?.nameText).Exists()) {
                     necromancer.cosmetics.nameText.color = Color;
                 }
 
-                var meeting = MeetingHud.Instance;
+                var meeting = UCFast.Meeting;
                 if (meeting?.playerStates == null) return;
                 foreach (var ps in meeting.playerStates) {
-                    if (ps == null || ps.NameText == null) continue;
+                    if (ps.Gone() || ps.NameText.Gone()) continue;
                     bool mark = amNecro ? thralls.Contains(ps.TargetPlayerId)
                                         : ps.TargetPlayerId == necromancerPlayerId;
                     if (mark) ps.NameText.color = Color;
@@ -681,32 +679,32 @@ namespace UnknownsCollection {
         // for a vanilla impostor role, which he no longer has.
         private static void ImpostorThrallColorTick(bool skip) {
             if (skip || impostorThralls.Count == 0) return;
-            var lp = PlayerControl.LocalPlayer;
-            if (lp == null || lp.Data == null || lp.Data.Role == null || !lp.Data.Role.IsImpostor) return;
+            var lp = UCFast.Me;
+            if (lp.Gone() || lp.Info().Gone() || lp.Info().Role.Gone() || !lp.Info().Role.IsImpostor) return;
             foreach (byte id in impostorThralls) {
-                var p = Helpers.playerById(id);
-                if (p?.cosmetics?.nameText != null)
+                var p = UCFast.Player(id);
+                if ((p?.cosmetics?.nameText).Exists())
                     p.cosmetics.nameText.color = Palette.ImpostorRed.SetAlpha(p.cosmetics.nameText.color.a);
             }
-            var meeting = MeetingHud.Instance;
+            var meeting = UCFast.Meeting;
             if (meeting?.playerStates == null) return;
             foreach (var ps in meeting.playerStates)
-                if (ps != null && ps.NameText != null && impostorThralls.Contains(ps.TargetPlayerId))
+                if (ps.Exists() && ps.NameText.Exists() && impostorThralls.Contains(ps.TargetPlayerId))
                     ps.NameText.color = Palette.ImpostorRed;
         }
 
         // ---- The cascade: the master falls, the magic fails ----
         private static void CascadeTick() {
             try {
-                if (necromancer == null || necromancer.Data == null) return;
-                bool gone = necromancer.Data.IsDead || necromancer.Data.Disconnected;
+                if (necromancer.Gone() || necromancer.Info().Gone()) return;
+                bool gone = necromancer.Info().IsDead || necromancer.Info().Disconnected;
                 if (!gone) return;
                 if (InMeeting()) return;   // never kill into the meeting/exile UI
                 foreach (byte id in thralls.ToList()) {
-                    var p = Helpers.playerById(id);
+                    var p = UCFast.Player(id);
                     if (!IsAlive(p)) continue;
                     UnknownsCollectionPlugin.Logger?.LogInfo(
-                        $"[Necromancer] master gone - thrall {p.Data.PlayerName} collapses.");
+                        $"[Necromancer] master gone - thrall {p.Info().PlayerName} collapses.");
                     Helpers.MurderPlayer(p, p, false);
                 }
             } catch (Exception e) {
@@ -718,7 +716,7 @@ namespace UnknownsCollection {
         private static bool WinConditionHolds() {
             if (!active || !IsAlive(necromancer)) return false;
             int alive = 0, mine = 0, thrallsAlive = 0;
-            foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
+            foreach (var p in UCFast.Players) {
                 if (!IsAlive(p)) continue;
                 alive++;
                 if (p.PlayerId == necromancerPlayerId) mine++;
@@ -733,7 +731,7 @@ namespace UnknownsCollection {
 
         private static void TryWin() {
             // Meeting-gated by design (plus the short post-exile window set in HudUpdate).
-            if (MeetingHud.Instance == null && Time.time > winCheckUntil) return;
+            if (!UCFast.MeetingUp && Time.time > winCheckUntil) return;
             if (!WinConditionHolds()) return;
             if (Time.time < nextWinTry) return;
             nextWinTry = Time.time + 2f;
@@ -935,7 +933,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || necromancer == null || p == null || p != necromancer || __result == null) return;
+                    if (!active || necromancer.Gone() || p.Gone() || !UCFast.Same(p, necromancer) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) {

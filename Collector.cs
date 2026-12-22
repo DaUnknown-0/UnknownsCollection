@@ -38,7 +38,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Collector {
         // ---- Theme ----
-        public static readonly Color Color = new Color(1f, 0.78f, 0.25f); // relic gold
+        public static readonly UnityEngine.Color Color = new Color(1f, 0.78f, 0.25f); // relic gold
 
         // ---- Options (IDs 1580-1589, 1596) ----
         public static CustomOption SpawnRate;
@@ -142,13 +142,11 @@ namespace UnknownsCollection {
             UCRpc.Register(RpcId, HandleModuleRpc);
         }
 
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalCollector() =>
-            active && collector != null && PlayerControl.LocalPlayer != null
-            && collector.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(collector);
         private static int NeededCount() {
             // Capped by what the opening spawn REALLY placed, not by the option: a small map can offer
             // fewer anchors than "Relics Spawned" asks for, and the goal must stay reachable (04.10.).
@@ -180,7 +178,7 @@ namespace UnknownsCollection {
             } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogError($"[Collector] SendSet failed: {e}"); }
         }
 
-        private static void SendSpawnRelics(List<Vector2> positions) {
+        private static void SendSpawnRelics(List<UnityEngine.Vector2> positions) {
             try {
                 var w = BeginRpc(SubSpawnRelics);
                 w.Write((byte)positions.Count);
@@ -285,7 +283,7 @@ namespace UnknownsCollection {
                     // drive NeededCount (AUDIT H-5).
                     case SubSpawnRelics: {
                         int count = reader.ReadByte();
-                        var positions = new List<Vector2>(count);
+                        var positions = new List<UnityEngine.Vector2>(count);
                         for (int i = 0; i < count; i++)
                             positions.Add(new Vector2(reader.ReadSingle(), reader.ReadSingle()));
                         if (UCRpc.RequireHost("Collector.SpawnRelics")) { CollectorRelics.SpawnAll(positions); initialSpawned = positions.Count; }
@@ -403,8 +401,8 @@ namespace UnknownsCollection {
         // Submerged). Excludes critical-sabotage consoles + emergency button (shared rule with the
         // Saboteur traps) and enforces a minimum pairwise distance so relics spread over the map.
         // Shuffled task-console anchors (excluding critical-sabotage consoles + emergency button).
-        private static List<Vector2> CollectAnchors() {
-            var anchors = new List<Vector2>();
+        private static List<UnityEngine.Vector2> CollectAnchors() {
+            var anchors = new List<UnityEngine.Vector2>();
             foreach (var c in UnityEngine.Object.FindObjectsOfType<Console>()) {
                 if (c == null) continue;
                 Vector2 p = c.transform.position;
@@ -422,9 +420,9 @@ namespace UnknownsCollection {
         private static Vector2 RandomAnchorOffset() =>
             new Vector2((float)(rnd.NextDouble() - 0.5) * 1.6f, (float)(rnd.NextDouble() - 0.5) * 1.6f);
 
-        private static List<Vector2> PickRelicPositions(int count) {
+        private static List<UnityEngine.Vector2> PickRelicPositions(int count) {
             var anchors = CollectAnchors();
-            var picked = new List<Vector2>();
+            var picked = new List<UnityEngine.Vector2>();
             // Relaxing pairwise spread. Starting at 10 units effectively FORCED the same picks every
             // round: with 6 relics only the map-extreme consoles satisfy 10u pairwise on Polus-sized
             // maps, so the "random" shuffle always converged on the same rooms. 7u keeps the spread
@@ -543,11 +541,11 @@ namespace UnknownsCollection {
                             UCAssets.PlayCollectorChannel();
                         },
                         () => IsLocalCollector()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead
                               && !HasAllRelics(),
                         () => channeling
-                              || (PlayerControl.LocalPlayer.CanMove
-                                  && ReachableRelic(PlayerControl.LocalPlayer.GetTruePosition()) != null),
+                              || (UCFast.Me.CanMove
+                                  && ReachableRelic(UCFast.Me.TruePos()) != null),
                         () => { channeling = false; },
                         UCAssets.CollectorIcon,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.lowerRowRight,
@@ -584,10 +582,10 @@ namespace UnknownsCollection {
                         if (channeling) {
                             float dur = ChannelDuration?.getFloat() ?? 3f;
                             float progress = (Time.time - channelStart) / dur;
-                            bool moved = Vector2.Distance(PlayerControl.LocalPlayer.GetTruePosition(), channelStartPos) > 0.5f;
+                            bool moved = Vector2.Distance(UCFast.Me.TruePos(), channelStartPos) > 0.5f;
                             bool relicGone = CollectorRelics.ById(channelRelicId) == null;
-                            bool blocked = MeetingHud.Instance != null || ExileController.Instance != null
-                                           || PlayerControl.LocalPlayer.Data.IsDead;
+                            bool blocked = UCFast.InMeeting
+                                           || UCFast.Me.Info().IsDead;
                             if (moved || relicGone || blocked) {
                                 channeling = false;
                                 UnknownsCollectionPlugin.Logger?.LogInfo(
@@ -619,9 +617,9 @@ namespace UnknownsCollection {
                                 // applied, before ours) resets the icon color to Palette.EnabledColor
                                 // every frame while CouldUse() is true; setting it again here, after
                                 // that, is what actually reaches the screen.
-                                if (collectButton.actionButtonRenderer != null)
-                                    collectButton.actionButtonRenderer.color = UnityEngine.Color.Lerp(
-                                        Palette.EnabledColor, Color, Mathf.Clamp01(progress));
+                                if (collectButton.actionButtonRenderer.Exists())
+                                    collectButton.actionButtonRenderer.SetTint(Rgba.Lerp(
+                                        Palette.EnabledColor, Color, Mathf.Clamp01(progress)));
                             }
                         } else if (collectButton != null && UCLabelThrottle.Due("collector.relics")) {
                             // Throttled to 4x/s: Tr() plus string.Format plus the option getter ran
@@ -760,7 +758,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || collector == null || p == null || p != collector || __result == null) return;
+                    if (!active || collector.Gone() || p.Gone() || !UCFast.Same(p, collector) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) {

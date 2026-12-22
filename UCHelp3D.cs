@@ -130,14 +130,14 @@ namespace UnknownsCollection {
         internal static bool Tick(GameObject stage) {
             try {
                 if (Time.realtimeSinceStartup >= _nextPrune) { _nextPrune = Time.realtimeSinceStartup + 10f; Prune(); }
-                if (stage == null || stage != _stage) return false;
-                if (_view == null) {
+                if (stage.Gone() || !UCFast.Same(stage, _stage)) return false;
+                if (_view.Gone()) {
                     if (_role == null || !Loaded.TryGetValue(_role, out var ready)) return false;
                     Show(ready, FadeTime);
-                    if (_view == null) return false;
+                    if (_view.Gone()) return false;
                 }
                 var a = _viewAnim;
-                if (a == null || a.Meshes == null || _mf == null) return false;
+                if (a == null || a.Meshes == null || _mf.Gone()) return false;
                 a.LastSeen = Time.realtimeSinceStartup;
                 int f = (int)((Time.unscaledTime - _viewStart) * a.Fps) % a.Frames;
                 if (f < 0) f = 0;
@@ -149,8 +149,8 @@ namespace UnknownsCollection {
                 float k = _fadeStart < 0f ? 1f : Mathf.Clamp01((Time.unscaledTime - _fadeStart) / FadeTime);
                 if (k < 1f || _fadeStart >= 0f) {
                     var c = new Color(1f, 1f, 1f, k);
-                    if (_plate != null) _plate.color = c;
-                    if (a.Mat != null) a.Mat.color = c;
+                    if (_plate.Exists()) _plate.SetTint(c);
+                    if (a.Mat.Exists()) a.Mat.color = c;
                     if (k >= 1f) _fadeStart = -1f;
                 }
                 return true;
@@ -161,18 +161,18 @@ namespace UnknownsCollection {
         }
 
         private static void Show(Anim a, float fade) {
-            if (_stage == null || a == null || a.Meshes == null) return;
+            if (_stage.Gone() || a == null || a.Meshes == null) return;
             var st = _stage.transform;
             // hide the 2D demo (everything the stage holds so far: inset, floor line, tag, actors)
-            for (int i = 0; i < st.childCount; i++) st.GetChild(i).gameObject.SetActive(false);
+            for (int i = 0; i < st.childCount; i++) st.GetChild(i).Show(false);
 
             _view = new GameObject("UCHelp3D");
             _view.layer = _stage.layer;
             _view.transform.SetParent(st, false);
-            _view.transform.localPosition = new Vector3(0f, 0f, -0.02f);
+            _view.SetLocalPos(new Vector3(0f, 0f, -0.02f));
             float qh = _stageSize.y, qw = qh * a.W / a.H;
             if (qw > _stageSize.x) { qw = _stageSize.x; qh = qw * a.H / a.W; }
-            _view.transform.localScale = Vector3.one * (qw / a.W);       // meshes and plate are in pixel units
+            _view.SetLocalScale(Vector3.one * (qw / a.W));       // meshes and plate are in pixel units
 
             var pg = new GameObject("plate") { layer = _stage.layer };
             pg.transform.SetParent(_view.transform, false);
@@ -182,7 +182,7 @@ namespace UnknownsCollection {
 
             var fg = new GameObject("frame") { layer = _stage.layer };
             fg.transform.SetParent(_view.transform, false);
-            fg.transform.localPosition = new Vector3(0f, 0f, -0.01f);
+            fg.SetLocalPos(new Vector3(0f, 0f, -0.01f));
             _mf = fg.AddComponent<MeshFilter>();
             var mr = fg.AddComponent<MeshRenderer>();
             mr.sharedMaterial = a.Mat;
@@ -192,7 +192,7 @@ namespace UnknownsCollection {
             _viewStart = Time.unscaledTime;
             _fadeStart = fade > 0f ? Time.unscaledTime - (FadeTime - fade) : -1f;
             var c = new Color(1f, 1f, 1f, fade > 0f ? 0f : 1f);
-            _plate.color = c;
+            _plate.SetTint(c);
             a.Mat.color = c;
             _lastFrame = -1;
             a.LastSeen = Time.realtimeSinceStartup;
@@ -389,8 +389,8 @@ namespace UnknownsCollection {
             for (int i = 0; i < frames; i++) {
                 int n = seq[pos] | (seq[pos + 1] << 8);
                 pos += 2;
-                var verts = new Vector3[n * 4];
-                var uvs = new Vector2[n * 4];
+                var verts = new UnityEngine.Vector3[n * 4];
+                var uvs = new UnityEngine.Vector2[n * 4];
                 var cols32 = new Color32[n * 4];
                 var tris = new int[n * 6];
                 byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(fade[i]) * 255f);
@@ -507,7 +507,7 @@ namespace UnknownsCollection {
         // ------------------------------------------------------------------ unloading
 
         private static void EnsureJanitor() {
-            if (_janitor || Host == null) return;
+            if (_janitor || Host.Gone()) return;
             _janitor = true;
             BepInEx.Unity.IL2CPP.Utils.MonoBehaviourExtensions.StartCoroutine(Host, Janitor());
         }

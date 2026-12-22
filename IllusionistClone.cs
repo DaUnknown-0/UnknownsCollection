@@ -118,7 +118,7 @@ namespace UnknownsCollection {
         private static Vector3[] cosmeticOriginalPos;  // original localPosition for each cosmetic, parallel to cosmeticTransforms
         private static float ventAnimProgress = 0f;    // 0 (out) -> 1 (in) during enter; 1 (in) -> 0 (out) during exit
 
-        private static List<Vector2> path = new();
+        private static List<UnityEngine.Vector2> path = new();
         private static List<bool> vents = new();     // per-sample "in a vent" flag, parallel to `path`
         private static float startTime;
         private static float interval;
@@ -151,10 +151,10 @@ namespace UnknownsCollection {
         /// Out of the vent and visible: only then can it intercept a kill (audit 04.10.: a clone hidden
         /// in a vent still blocked kills next to an empty vent).
         public static bool IsSolid() => IsActive() && ventPhase == VentPhase.Out;
-        public static Vector2 Position() => currentPos;
+        public static UnityEngine.Vector2 Position() => currentPos;
 
         // ---- Spawn the clone and start replaying `points` (+ `ventFlags`) over points.Count*interval s ----
-        public static void Spawn(List<Vector2> points, List<bool> ventFlags, float sampleInterval) {
+        public static void Spawn(List<UnityEngine.Vector2> points, List<bool> ventFlags, float sampleInterval) {
             try {
                 Despawn();
                 if (points == null || points.Count == 0) return;
@@ -283,7 +283,7 @@ namespace UnknownsCollection {
                     nameClone = null;
                 }
 
-                path = new List<Vector2>(points);
+                path = new List<UnityEngine.Vector2>(points);
                 vents = ventFlags != null ? new List<bool>(ventFlags) : new List<bool>();
                 // A 1-sample recording has no second point to interpolate towards: Update() would see
                 // i (0) >= path.Count - 1 (0) on the very first frame and despawn before the clone is ever
@@ -356,7 +356,7 @@ namespace UnknownsCollection {
         }
 
         private static void PlaySkin(AnimationClip clip) {
-            if (!useSkinAnim || clip == null) return;
+            if (!useSkinAnim || clip.Gone()) return;
             try { skinAnim.Play(clip, 1f); } catch { }
         }
 
@@ -368,10 +368,10 @@ namespace UnknownsCollection {
 
         // ---- Per-frame replay + body animation + appearance mirror + shield outline (HudManager.Update) ----
         public static void Update() {
-            if (!active || go == null) return;
+            if (!active || go.Gone()) return;
             try {
                 // The Illusionist died: his double does not keep walking and blocking kills (04.10.).
-                if (src == null || src.Data == null || src.Data.IsDead || src.Data.Disconnected) { DespawnWithFx(); return; }
+                if (src.Gone() || src.Info().Gone() || src.Info().IsDead || src.Info().Disconnected) { DespawnWithFx(); return; }
                 float t = Time.time - startTime;
                 float fIdx = t / interval;
                 int i = Mathf.FloorToInt(fIdx);
@@ -476,11 +476,11 @@ namespace UnknownsCollection {
 
         private static void SetVisibleAll(bool on) {
             if (renderers == null) return;
-            foreach (var r in renderers) if (r != null) r.gameObject.SetActive(on);
+            foreach (var r in renderers) if (r.Exists()) r.Show(on);
             // The colorblind label is not part of `renderers`; hide it with the rest of the figure while
             // vented. MirrorAppearance() re-shows it (if still appropriate) once the figure is out again.
-            if (colorBlindClone != null && !on) colorBlindClone.gameObject.SetActive(false);
-            if (nameClone != null && !on) nameClone.gameObject.SetActive(false);
+            if (colorBlindClone.Exists() && !on) colorBlindClone.Show(false);
+            if (nameClone.Exists() && !on) nameClone.Show(false);
         }
 
         // Move cosmetics (hat, visor) down/up during vent animations so they follow the body sprite
@@ -494,7 +494,7 @@ namespace UnknownsCollection {
             // Get animation clip length if available for more accurate timing
             try {
                 var clip = entering ? enterClip : exitClip;
-                if (clip != null) duration = clip.length;
+                if (clip.Exists()) duration = clip.length;
             } catch { }
 
             float t = Mathf.Clamp01(elapsed / Mathf.Max(duration, 0.01f));
@@ -510,15 +510,15 @@ namespace UnknownsCollection {
             // Move cosmetics down as the clone enters the vent (down ~0.5 units based on typical vent animation)
             const float ventDepth = 0.5f;
             for (int i = 0; i < cosmeticTransforms.Length && i < cosmeticOriginalPos.Length; i++) {
-                if (cosmeticTransforms[i] == null) continue;
+                if (cosmeticTransforms[i].Gone()) continue;
                 Vector3 pos = cosmeticOriginalPos[i];
                 pos.y -= ventAnimProgress * ventDepth;
-                cosmeticTransforms[i].localPosition = pos;
+                cosmeticTransforms[i].SetLocalPos(pos);
             }
         }
 
         private static bool IsBodyAnimPlaying() {
-            try { return bodyAnim != null && bodyAnim.Playing; } catch { return false; }
+            try { return bodyAnim.Exists() && bodyAnim.Playing; } catch { return false; }
         }
 
         // Copy the live Illusionist's current look (Camouflage, Mushroom-Mixup, disguises). The body sprite
@@ -527,8 +527,8 @@ namespace UnknownsCollection {
         // gone/dead/vented/hidden, so we never copy an invisible state.
         private static void MirrorAppearance() {
             if (renderers == null || sources == null) return;
-            bool srcGood = src != null && src.cosmetics != null && src.Data != null
-                           && !src.Data.IsDead && !src.inVent;
+            bool srcGood = src.Exists() && src.cosmetics.Exists() && src.Info().Exists()
+                           && !src.Info().IsDead && !src.inVent;
             if (!srcGood) return;
 
             // PERF: CopyPropertiesFromMaterial (and the sprite/color/sorting assignments feeding it) is
@@ -555,17 +555,17 @@ namespace UnknownsCollection {
             for (int k = 0; k < renderers.Length && k < sources.Length; k++) {
                 var s = sources[k];
                 var c = renderers[k];
-                if (s == null || c == null) continue;
-                bool animDriven = (c == bodyClone && useAnim) || (c == skinClone && useSkinAnim);
+                if (s.Gone() || c.Gone()) continue;
+                bool animDriven = (UCFast.Same(c, bodyClone) && useAnim) || (UCFast.Same(c, skinClone) && useSkinAnim);
 
-                IntPtr spritePtr = s.sprite != null ? s.sprite.Pointer : IntPtr.Zero;
+                IntPtr spritePtr = s.sprite.Exists() ? s.sprite.Pointer : IntPtr.Zero;
                 bool spriteChanged = spritePtr != lastSourceSprite[k];
-                bool colorChanged = s.color != lastSourceColor[k];
+                bool colorChanged = s.Tint() != lastSourceColor[k];
                 bool sortChanged = s.sortingLayerID != lastSourceSortingLayer[k]
                                     || s.sortingOrder != lastSourceSortingOrder[k];
 
                 if (!animDriven && (spriteChanged || !mirrorInit)) c.sprite = s.sprite; // body/skin sprites are animation-driven
-                if (colorChanged || !mirrorInit) { c.color = s.color; c.flipX = false; }
+                if (colorChanged || !mirrorInit) { c.SetTint(s.Tint()); c.flipX = false; }
                 // CosmeticsLayer.SetCosmeticZIndices() recomputes hat/visor/skin sort order on the live
                 // player (e.g. on body-type or vent-related changes), so a one-time copy at Spawn() can go
                 // stale and show the hat front/back layers in the wrong order. Re-sync on change instead.
@@ -573,7 +573,7 @@ namespace UnknownsCollection {
 
                 if (spriteChanged || colorChanged || globalChanged) {
                     var mat = (cloneMaterials != null && k < cloneMaterials.Length) ? cloneMaterials[k] : c.material;
-                    try { if (mat != null) mat.CopyPropertiesFromMaterial(s.material); } catch { }
+                    try { if (mat.Exists()) mat.CopyPropertiesFromMaterial(s.material); } catch { }
                     // The copy also brought over the live player's _Outline/_OutlineColor (normally
                     // off). ApplyOutline, which runs right after this, only writes on a change of its
                     // own cache, so force it to write again or the clone loses its shield glow.
@@ -581,7 +581,7 @@ namespace UnknownsCollection {
                 }
 
                 lastSourceSprite[k] = spritePtr;
-                lastSourceColor[k] = s.color;
+                lastSourceColor[k] = s.Tint();
                 lastSourceSortingLayer[k] = s.sortingLayerID;
                 lastSourceSortingOrder[k] = s.sortingOrder;
             }
@@ -590,20 +590,20 @@ namespace UnknownsCollection {
             lastOutfitColorId = outfitColorId;
             mirrorInit = true;
 
-            if (nameClone != null && nameSrc != null) {
+            if (nameClone.Exists() && nameSrc.Exists()) {
                 try {
-                    bool show = nameSrc.gameObject.activeInHierarchy && nameSrc.enabled;
-                    if (nameClone.gameObject.activeSelf != show) nameClone.gameObject.SetActive(show);
+                    bool show = nameSrc.IsOnInScene() && nameSrc.enabled;
+                    if (nameClone.IsOn() != show) nameClone.Show(show);
                     if (show) {
                         if (nameClone.text != nameSrc.text) nameClone.text = nameSrc.text;
                         nameClone.color = nameSrc.color;
                     }
                 } catch { }
             }
-            if (colorBlindClone != null && colorBlindSrc != null) {
+            if (colorBlindClone.Exists() && colorBlindSrc.Exists()) {
                 try {
-                    bool show = src.cosmetics.showColorBlindText && colorBlindSrc.gameObject.activeInHierarchy;
-                    colorBlindClone.gameObject.SetActive(show);
+                    bool show = src.cosmetics.showColorBlindText && colorBlindSrc.IsOnInScene();
+                    colorBlindClone.Show(show);
                     if (show) {
                         colorBlindClone.text = colorBlindSrc.text;
                         colorBlindClone.color = colorBlindSrc.color;
@@ -639,18 +639,18 @@ namespace UnknownsCollection {
 
             for (int k = 0; k < renderers.Length; k++) {
                 var r = renderers[k];
-                if (r == null) continue;
+                if (r.Gone()) continue;
                 // The activeSelf skip only applies to the color write (a disabled renderer doesn't
                 // render, so its alpha doesn't matter right now). The material outline properties still
                 // get written below regardless - otherwise a renderer that happens to be inactive on the
                 // one frame `changed` is true keeps whatever outline state it had, and never catches up
                 // once it reactivates (nothing re-triggers `changed` for it later).
-                if (r.gameObject.activeSelf) {
-                    var c = r.color; c.a = 1f; r.color = c;
+                if (r.IsOn()) {
+                    var c = r.Tint(); c.a = 1f; r.SetTint(c);
                 }
                 if (!changed) continue;
                 var mat = (cloneMaterials != null && k < cloneMaterials.Length) ? cloneMaterials[k] : r.material;
-                if (mat == null) continue;
+                if (mat.Gone()) continue;
                 try {
                     mat.SetFloat(outlineId, show ? 1f : 0f);
                     if (show) mat.SetColor(outlineColorId, outline);
@@ -665,31 +665,31 @@ namespace UnknownsCollection {
             try {
                 if (Camouflager.camouflageTimer > 0f || Helpers.MushroomSabotageActive()) return false;
                 if (Illusionist.ShieldVisibleAll == null || Illusionist.ShieldVisibleAll.getBool()) return true;
-                var lp = PlayerControl.LocalPlayer;
-                if (lp == null) return true;
-                if (Illusionist.illusionist != null && lp.PlayerId == Illusionist.illusionist.PlayerId) return true;
-                if (lp.Data != null && lp.Data.IsDead) return true;
-                if (lp.Data != null && lp.Data.Role != null && lp.Data.Role.IsImpostor) return true;
+                var lp = UCFast.Me;
+                if (lp.Gone()) return true;
+                if (Illusionist.illusionist.Exists() && lp.PlayerId == Illusionist.illusionist.PlayerId) return true;
+                if (lp.Info().Exists() && lp.Info().IsDead) return true;
+                if (lp.Info().Exists() && lp.Info().Role.Exists() && lp.Info().Role.IsImpostor) return true;
                 return false;
             } catch { return true; }
         }
 
         private static void ApplyTransform(Vector2 p) {
-            if (go == null) return;
-            go.transform.position = new Vector3(p.x + anchorOffset.x, p.y + anchorOffset.y, p.y / 1000f + 0.001f);
+            if (go.Gone()) return;
+            go.SetWorldPos(new Vector3(p.x + anchorOffset.x, p.y + anchorOffset.y, p.y / 1000f + 0.001f));
             float sx = facingSign, sy = 1f;
             if (!useAnim) { sx *= ventScale; sy = ventScale; }   // fallback shrink
-            go.transform.localScale = new Vector3(sx, sy, 1f);
+            go.SetLocalScale(new Vector3(sx, sy, 1f));
 
             // Counter-flip the colorblind label: it hangs under the root whose x-scale carries the
             // facing, so a left-facing clone showed a MIRRORED color name ("kcalB") - an instant
             // giveaway. Multiplying the label's local x by facingSign nets the flip out to always-
             // readable text (vanilla never mirrors it either: it flips body sprites, not scale).
-            if (colorBlindClone != null)
-                colorBlindClone.transform.localScale = new Vector3(
-                    colorBlindBaseScale.x * facingSign, colorBlindBaseScale.y, colorBlindBaseScale.z);
-            if (nameClone != null)
-                nameClone.transform.localScale = new Vector3(nameBaseScale.x * facingSign, nameBaseScale.y, nameBaseScale.z);
+            if (colorBlindClone.Exists())
+                colorBlindClone.transform.SetLocalScale(new Vector3(
+                    colorBlindBaseScale.x * facingSign, colorBlindBaseScale.y, colorBlindBaseScale.z));
+            if (nameClone.Exists())
+                nameClone.transform.SetLocalScale(new Vector3(nameBaseScale.x * facingSign, nameBaseScale.y, nameBaseScale.z));
         }
 
         // Pick the starting facing from the first noticeable horizontal move in the path.
@@ -742,18 +742,18 @@ namespace UnknownsCollection {
                 }
                 hud.StartCoroutine(Effects.Lerp(DissolveDuration, new Action<float>((t) => {
                     try {
-                        if (fadeGo == null) return;
+                        if (fadeGo.Gone()) return;
                         float a = Mathf.Clamp01(1f - t);
                         if (fadeRenderers != null) {
                             foreach (var r in fadeRenderers) {
-                                if (r == null) continue;
-                                var c = r.color; c.a = a; r.color = c;
+                                if (r.Gone()) continue;
+                                var c = r.Tint(); c.a = a; r.SetTint(c);
                             }
                         }
                         if (t >= 1f) {
                             UnityEngine.Object.Destroy(fadeGo);
                             DestroyOwnedMaterials(fadeOwnedMaterials);
-                            if (dissolveGo == fadeGo) { dissolveGo = null; dissolveOwnedMaterials = null; }
+                            if (UCFast.Same(dissolveGo, fadeGo)) { dissolveGo = null; dissolveOwnedMaterials = null; }
                         }
                     } catch { }
                 })));

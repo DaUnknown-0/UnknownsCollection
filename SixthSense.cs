@@ -51,7 +51,7 @@ namespace UnknownsCollection {
     public static class SixthSense {
         // ---- Theme ----
         // Warning amber-orange: the Witness is a yellowish amber, impostor red is darker and redder.
-        public static readonly Color Color = new Color(1f, 0.52f, 0.16f);
+        public static readonly UnityEngine.Color Color = new Color(1f, 0.52f, 0.16f);
 
         // ---- Options (IDs 1680-1684) ----
         public static CustomOption SpawnRate;
@@ -107,14 +107,12 @@ namespace UnknownsCollection {
         }
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalCarrier() =>
-            active && carrier != null && PlayerControl.LocalPlayer != null
-            && carrier.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(carrier);
 
         // ---- RPC ----
         private static MessageWriter BeginRpc(byte subtype) {
@@ -238,30 +236,30 @@ namespace UnknownsCollection {
 
         // null = the local player is no killer the sense reads; otherwise "kill ready right now".
         private static bool? LocalKillReady() {
-            var me = PlayerControl.LocalPlayer;
-            if (me?.Data == null || me.Data.IsDead) return null;
+            var me = UCFast.Me;
+            if ((me?.Info()).Gone() || me.Info().IsDead) return null;
             try {
                 bool cuffed = Deputy.handcuffedKnows != null && Deputy.handcuffedKnows.TryGetValue(me.PlayerId, out float cuff) && cuff > 0f;
-                if (me.Data.Role != null && me.Data.Role.IsImpostor) {
-                    if (Janitor.janitor != null && Janitor.janitor.PlayerId == me.PlayerId) return null;
+                if (me.Info().Role.Exists() && me.Info().Role.IsImpostor) {
+                    if (Janitor.janitor.Exists() && Janitor.janitor.PlayerId == me.PlayerId) return null;
                     if (cuffed) return false;
-                    if (Vampire.vampire != null && Vampire.vampire.PlayerId == me.PlayerId) {
+                    if (Vampire.vampire.Exists() && Vampire.vampire.PlayerId == me.PlayerId) {
                         var vb = Illusionist.TorButton("vampireKillButton");
-                        return vb != null && vb.Timer <= 0f && Vampire.bitten == null;
+                        return vb != null && vb.Timer <= 0f && Vampire.bitten.Gone();
                     }
-                    if (Mafioso.mafioso != null && Mafioso.mafioso.PlayerId == me.PlayerId
-                        && Godfather.godfather != null && !Godfather.godfather.Data.IsDead) return null;
+                    if (Mafioso.mafioso.Exists() && Mafioso.mafioso.PlayerId == me.PlayerId
+                        && Godfather.godfather.Exists() && !Godfather.godfather.Info().IsDead) return null;
                     return me.killTimer <= 0f;
                 }
                 if (!(DetectsNeutralKillers?.getBool() ?? true)) return null;
-                if (cuffed && ((Jackal.jackal != null && Jackal.jackal.PlayerId == me.PlayerId)
-                               || (Sidekick.sidekick != null && Sidekick.sidekick.PlayerId == me.PlayerId && Sidekick.canKill)))
+                if (cuffed && ((Jackal.jackal.Exists() && Jackal.jackal.PlayerId == me.PlayerId)
+                               || (Sidekick.sidekick.Exists() && Sidekick.sidekick.PlayerId == me.PlayerId && Sidekick.canKill)))
                     return false;
-                if (Jackal.jackal != null && Jackal.jackal.PlayerId == me.PlayerId) {
+                if (Jackal.jackal.Exists() && Jackal.jackal.PlayerId == me.PlayerId) {
                     var b = TorButton(ref jackalButtonField, "jackalKillButton");
                     return b != null && b.Timer <= 0f;
                 }
-                if (Sidekick.sidekick != null && Sidekick.sidekick.PlayerId == me.PlayerId && Sidekick.canKill) {
+                if (Sidekick.sidekick.Exists() && Sidekick.sidekick.PlayerId == me.PlayerId && Sidekick.canKill) {
                     var b = TorButton(ref sidekickButtonField, "sidekickKillButton");
                     return b != null && b.Timer <= 0f;
                 }
@@ -323,7 +321,7 @@ namespace UnknownsCollection {
                         alpha *= alpha;
                         tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                     }
-                tex.Apply();
+                tex.Apply(false, true);
                 tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
                 vignetteSprite = Sprite.Create(tex, new Rect(0, 0, texW, texH), new Vector2(0.5f, 0.5f), ppu);
                 vignetteSprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
@@ -356,36 +354,36 @@ namespace UnknownsCollection {
         private static float shown;    // smoothed signal, so the pulse eases in and out
 
         private static void TickCarrier() {
-            var hud = HudManager.Instance;
-            if (hud == null || hud.FullScreen == null) return;
-            if (vignette != null && (vignette.gameObject == null || vignette.transform.parent != hud.transform))
+            var hud = UCFast.Hud;
+            if (hud.Gone() || hud.FullScreen.Gone()) return;
+            if (vignette.Exists() && (vignette.gameObject.Gone() || !UCFast.Same(vignette.transform.parent, hud.transform)))
                 vignette = null;
 
-            bool want = IsLocalCarrier() && !PlayerControl.LocalPlayer.Data.IsDead
-                        && MeetingHud.Instance == null && ExileController.Instance == null
-                        && ShipStatus.Instance != null;
+            bool want = IsLocalCarrier() && !UCFast.Me.Info().IsDead
+                        && !UCFast.InMeeting
+                        && UCFast.Ship.Exists();
             float target = want ? Signal() : 0f;
             shown = Mathf.MoveTowards(shown, target, Time.deltaTime * (target > shown ? 2.5f : 1.5f));
             if (shown <= 0.001f) {
-                if (vignette != null && vignette.gameObject.activeSelf) vignette.gameObject.SetActive(false);
+                if (vignette.Exists() && vignette.IsOn()) vignette.Show(false);
                 return;
             }
-            if (vignette == null) {
+            if (vignette.Gone()) {
                 var sprite = BuildVignetteSprite(hud.FullScreen.sprite);
-                if (sprite == null) return;
+                if (sprite.Gone()) return;
                 vignette = UnityEngine.Object.Instantiate(hud.FullScreen, hud.transform);
                 vignette.name = "SixthSenseVignette";
                 vignette.sprite = sprite;
-                vignette.gameObject.SetActive(false);
+                vignette.Show(false);
             }
-            if (!vignette.gameObject.activeSelf) vignette.gameObject.SetActive(true);
-            vignette.enabled = true;
+            if (!vignette.IsOn()) vignette.Show(true);
+            vignette.SetOn(true);
             // Heartbeat: a quick double-thump per ~1.1 s, stronger with the signal.
             float t = (Time.time * 0.9f) % 1f;
             float beat = Mathf.Max(Mathf.Exp(-Mathf.Pow((t - 0.10f) / 0.07f, 2f)),
                                    0.7f * Mathf.Exp(-Mathf.Pow((t - 0.32f) / 0.08f, 2f)));
             float alpha = shown * (0.16f + 0.30f * beat);
-            vignette.color = new Color(Color.r, Color.g, Color.b, alpha);
+            vignette.SetTint(new Color(Color.r, Color.g, Color.b, alpha));
         }
 
         private static void HideVignette() {
@@ -410,7 +408,7 @@ namespace UnknownsCollection {
             public static void Postfix(PlayerControl p, [HarmonyArgument(1)] bool showModifier,
                                         ref List<RoleInfo> __result) {
                 try {
-                    if (!active || carrier == null || p == null || p != carrier || __result == null) return;
+                    if (!active || carrier.Gone() || p.Gone() || !UCFast.Same(p, carrier) || __result == null) return;
                     if (!showModifier) return;
                     if (!__result.Contains(Info())) __result.Add(Info());
                 } catch (Exception e) {

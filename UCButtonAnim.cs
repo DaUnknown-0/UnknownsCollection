@@ -39,7 +39,7 @@ namespace UnknownsCollection {
         // frames of a set are read when a button with that icon is actually on screen. Before, all 25 sets
         // (416 frames, 33,8 MB of pixels) were loaded in the first round whatever roles were in play, for a
         // player who usually has none to two animated UC buttons.
-        private sealed class AnimSet { public Sprite[] frames; public string baseName; public float ppu; public bool failed; }
+        private sealed class AnimSet { public Sprite[] frames; public string baseName; public float ppu; public bool failed, shown; }
 
         // sprite instance-id -> animation set (static icon and all 16 frames map to the same set)
         private static Dictionary<int, AnimSet> frameMap;
@@ -53,7 +53,7 @@ namespace UnknownsCollection {
 
         static UCButtonAnim() {
             UCFx.RegisterTick(Tick);
-            UCFx.RegisterReset(() => { readySince.Clear(); perButton.Clear(); });
+            UCFx.RegisterReset(() => { readySince.Clear(); perButton.Clear(); animated.Clear(); seenCount = 0; seenLast = null; });
         }
 
         // Touched once from the plugin's Load() purely to force the static constructor (and thus
@@ -72,31 +72,24 @@ namespace UnknownsCollection {
             var buttons = CustomButton.buttons;
             if (buttons == null) return;
 
-            // Which button is animated is decided once per button object (TOR builds new ones every HUD). Before,
-            // every frame read actionButton/Sprite back from Unity for all ~110 TOR buttons, and each of those
-            // calls boxes on the il2cpp heap through Il2CppInterop: 26 MB of garbage per round (multi-client
-            // test 2026-11-12) for the one or two animated UC buttons a player has.
-            if (perButton.Count > buttons.Count * 2 + 16) perButton.Clear();
-            for (int i = 0; i < buttons.Count; i++) {
-                var btn = buttons[i];
-                if (btn == null) continue;
-                if (!perButton.TryGetValue(btn, out var set)) {
-                    set = null;
-                    var spr = btn.Sprite;
-                    if (ReferenceEquals(spr, null)) continue;                  // icon not set yet: decide later
-                    if (frameMap.TryGetValue(spr.GetInstanceID(), out var found)) set = found;
-                    perButton[btn] = set;
-                }
-                if (set == null) continue;
+            // Which button is animated is decided once per button object (TOR builds new ones every HUD), and only
+            // the animated ones are walked per frame: a player has none to two of the ~110 in TOR's list.
+            int n = buttons.Count;
+            if (n == 0) { animated.Clear(); seenCount = 0; return; }
+            if (n != seenCount || !ReferenceEquals(buttons[n - 1], seenLast)
+                || (undecided && Environment.TickCount64 >= nextScan)) Scan(buttons);
+            for (int i = 0; i < animated.Count; i++) {
+                var (btn, set) = animated[i];
                 // Unity reads below are the cheap kind only: ReferenceEquals + the native pointer instead of
                 // Unity's == (a boxed bool per call through Il2CppInterop), the clock from TickCount64 instead of
                 // Time.time (a boxed float), see memory il2cpp-gc-pitfalls.
                 var ab = btn.actionButton;
                 if (ReferenceEquals(ab, null) || ab.m_CachedPtr == IntPtr.Zero || ReferenceEquals(btn.Sprite, null)) continue;
                 var go = btn.actionButtonGameObject;
-                if (ReferenceEquals(go, null) || go.m_CachedPtr == IntPtr.Zero || !go.activeSelf) continue; // hidden: skip
+                if (ReferenceEquals(go, null) || go.m_CachedPtr == IntPtr.Zero || !go.IsOn()) continue; // hidden: skip
                 // only now: TOR creates the buttons of EVERY role and hides those the player does not have
                 if (set.frames == null && !EnsureFrames(set)) continue;
+                set.shown = true;
 
                 // "Usable" = cooldown elapsed, no active effect, and TOR did not desaturate it
                 // (reusing TOR's own CouldUse verdict from its material instead of re-running the
@@ -116,6 +109,31 @@ namespace UnknownsCollection {
                     readySince.Remove(btn);
                     btn.Sprite = set.frames[0];
                 }
+            }
+        }
+
+        private static readonly List<(CustomButton btn, AnimSet set)> animated = new();
+        private static int seenCount;
+        private static CustomButton seenLast;
+        private static bool undecided;
+        private static long nextScan;
+
+        private static void Scan(List<CustomButton> buttons) {
+            seenCount = buttons.Count;
+            seenLast = buttons[seenCount - 1];
+            undecided = false;
+            nextScan = Environment.TickCount64 + 100;
+            animated.Clear();
+            if (perButton.Count > seenCount * 2 + 16) perButton.Clear();
+            foreach (var btn in buttons) {
+                if (btn == null) continue;
+                if (!perButton.TryGetValue(btn, out var set)) {
+                    var spr = btn.Sprite;
+                    if (ReferenceEquals(spr, null)) { undecided = true; continue; }   // icon not set yet: decide later
+                    frameMap.TryGetValue(spr.GetInstanceID(), out set);
+                    perButton[btn] = set;
+                }
+                if (set != null) animated.Add((btn, set));
             }
         }
 
@@ -160,6 +178,29 @@ namespace UnknownsCollection {
             UnknownsCollectionPlugin.Logger?.LogInfo($"[UCButtonAnim] animated icon sets registered: {sets}/{sources.Length} (frames load on first use)");
         }
 
+        /// <summary>In the lobby: a loop no button showed since the last lobby is let go (1.3 MB each). A button that still
+        /// carries one of its frames keeps the set.</summary>
+        internal static void FreeIdle() {
+            if (frameMap == null) return;
+            foreach (var set in new HashSet<AnimSet>(frameMap.Values)) {
+                bool shown = set.shown;
+                set.shown = false;
+                if (shown || set.frames == null || InUse(set)) continue;
+                foreach (var f in set.frames) if (f.Exists()) frameMap.Remove(f.GetInstanceID());
+                UCAssets.Free(set.frames);
+                set.frames = null;
+                Werewolf.ForgetButtonFrames();
+            }
+        }
+
+        private static bool InUse(AnimSet set) {
+            var buttons = CustomButton.buttons;
+            if (buttons != null)
+                foreach (var b in buttons)
+                    if (b != null && b.Sprite is not null && Array.Exists(set.frames, f => UCFast.Same(f, b.Sprite))) return true;
+            return false;
+        }
+
         /// <summary>Load a set's 16 frames the first time its button shows. Missing frames: the button keeps its
         /// static icon for the rest of the session (tried once, like the old eager load).</summary>
         private static bool EnsureFrames(AnimSet set) {
@@ -174,7 +215,7 @@ namespace UnknownsCollection {
             }
             set.frames = frames;
             // the button now cycles through these sprites: each must find its set again
-            foreach (var f in frames) if (f != null) frameMap[f.GetInstanceID()] = set;
+            foreach (var f in frames) if (f.Exists()) frameMap[f.GetInstanceID()] = set;
             UnknownsCollectionPlugin.Logger?.LogInfo($"[UCButtonAnim] loaded frames for {set.baseName}");
             return true;
         }

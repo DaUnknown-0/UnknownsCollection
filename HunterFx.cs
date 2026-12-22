@@ -61,7 +61,7 @@ namespace UnknownsCollection {
         public static void Init() { }
 
         // Name kept from the flipbook era so Hunter.cs's driver reads the same: "is the costume on?"
-        public static bool SkinAttached => lookOwner != null;
+        public static bool SkinAttached => lookOwner.Exists();
 
         // Host option 1508. Defaults to ON when the option does not exist yet (only ever hit by
         // callers that run before CreateOptions).
@@ -84,16 +84,16 @@ namespace UnknownsCollection {
         public static bool LookVisibleTo(PlayerControl viewer) {
             try {
                 if (!CostumeEnabled()) return false;
-                if (viewer == null || viewer.Data == null) return false;
-                if (viewer.Data.IsDead) return true;                 // ghosts see everything
-                if (!Werewolf.active || Werewolf.werewolf == null) return true;
+                if (viewer.Gone() || viewer.Info().Gone()) return false;
+                if (viewer.Info().IsDead) return true;                 // ghosts see everything
+                if (!Werewolf.active || Werewolf.werewolf.Gone()) return true;
                 return Werewolf.werewolf.PlayerId != viewer.PlayerId;
             } catch {
                 return true;   // a broken probe must never hide the promotion from the whole lobby
             }
         }
 
-        private static bool HiddenFromLocalPlayer() => !LookVisibleTo(PlayerControl.LocalPlayer);
+        private static bool HiddenFromLocalPlayer() => !LookVisibleTo(UCFast.Me);
 
         // ---- applying the look ----
 
@@ -112,7 +112,7 @@ namespace UnknownsCollection {
         public static void DetachSkin() {
             var owner = lookOwner;
             lookOwner = null;
-            if (owner == null) return;
+            if (owner.Gone()) return;
             // While a global camouflage is running TOR owns every look - it restores the right one
             // when it ends, and writing here would only fight it.
             try { if (!GlobalCamoActive()) owner.setDefaultLook(); } catch { }
@@ -125,9 +125,9 @@ namespace UnknownsCollection {
         // part of the costume (the same call the flipbook mechanic made).
         private static void ApplyHunterLook() {
             try {
-                if (lookOwner == null || lookOwner.Data == null || GlobalCamoActive()) return;
-                var outfit = lookOwner.Data.DefaultOutfit;
-                lookOwner.setLook(lookOwner.Data.PlayerName,
+                if (lookOwner.Gone() || lookOwner.Info().Gone() || GlobalCamoActive()) return;
+                var outfit = lookOwner.Info().DefaultOutfit;
+                lookOwner.setLook(lookOwner.Info().PlayerName,
                                   outfit != null ? outfit.ColorId : 0,
                                   UCHats.HunterHatId, "", "",
                                   outfit != null ? outfit.PetId : "");
@@ -140,8 +140,8 @@ namespace UnknownsCollection {
 
         private static bool WearsHunterHat() {
             try {
-                var hp = lookOwner != null && lookOwner.cosmetics != null ? lookOwner.cosmetics.hat : null;
-                return hp != null && hp.Hat != null && hp.Hat.ProductId == UCHats.HunterHatId;
+                var hp = lookOwner.Exists() && lookOwner.cosmetics.Exists() ? lookOwner.cosmetics.hat : null;
+                return hp.Exists() && hp.Hat.Exists() && hp.Hat.ProductId == UCHats.HunterHatId;
             } catch { return true; }   // a broken probe must never turn into a per-frame setLook storm
         }
 
@@ -152,11 +152,11 @@ namespace UnknownsCollection {
 
         private static void Tick() {
             try {
-                if (lookOwner == null) return;
+                if (lookOwner.Gone()) return;
 
                 // Owner gone/dead -> the costume comes off (Hunter.cs's death patches do the same;
                 // this is the belt-and-suspenders half).
-                if (lookOwner.Data == null || lookOwner.Data.Disconnected || lookOwner.Data.IsDead) {
+                if (lookOwner.Info().Gone() || lookOwner.Info().Disconnected || lookOwner.Info().IsDead) {
                     DetachSkin();
                     return;
                 }

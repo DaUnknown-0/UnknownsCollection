@@ -38,7 +38,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Paramedic {
         // Paramedic signal orange-red, warmer than the Medic's green and far from the impostor red.
-        public static readonly Color Color = new Color(1f, 0.45f, 0.30f);
+        public static readonly UnityEngine.Color Color = new Color(1f, 0.45f, 0.30f);
 
         // ---- Options (IDs 1740-1744) ----
         public static CustomOption SpawnRate;
@@ -86,12 +86,12 @@ namespace UnknownsCollection {
         public static void TryPatch(Harmony harmony) => UCRpc.Register(RpcId, HandleModuleRpc);
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool AmHost() => UCFast.AmHost;
+        private static bool InMeeting() => UCFast.InMeeting;
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalParamedic() =>
-            active && paramedic != null && PlayerControl.LocalPlayer != null && paramedic.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(paramedic);
         private static float Window => ReviveWindow?.getFloat() ?? 10f;
         /// Seconds after a kill in which the Paramedic could still bring the victim back (0 = he
         /// cannot: no Paramedic, dead, or no revives left). The Follower waits this long (04.10.).
@@ -307,13 +307,13 @@ namespace UnknownsCollection {
             if (Time.time < nextScan) return;
             nextScan = Time.time + 0.2f;
             currentBody = null;
-            var lp = PlayerControl.LocalPlayer;
-            if (lp == null || lp.Data == null || lp.Data.IsDead || InMeeting() || usesLeft <= 0) return;
+            var lp = UCFast.Me;
+            if (lp.Gone() || lp.Info().Gone() || lp.Info().IsDead || InMeeting() || usesLeft <= 0) return;
             float range = lp.MaxReportDistance;
             float best = float.MaxValue;
-            Vector2 me = lp.GetTruePosition();
+            Vector2 me = lp.TruePos();
             foreach (var b in UnityEngine.Object.FindObjectsOfType<DeadBody>()) {
-                if (b == null || b.Reported) continue;
+                if (b.Gone() || b.Reported) continue;
                 if (!killedAt.TryGetValue(b.ParentId, out float t) || Time.time - t > Window) continue;
                 float d = Vector2.Distance(me, b.TruePosition);
                 if (d > range || d >= best) continue;
@@ -335,9 +335,9 @@ namespace UnknownsCollection {
                             SendRequest(currentBody.ParentId);
                             reviveButton.Timer = reviveButton.MaxTimer;
                         },
-                        () => IsLocalParamedic() && PlayerControl.LocalPlayer.Data != null
-                              && !PlayerControl.LocalPlayer.Data.IsDead && usesLeft > 0,
-                        () => { ScanBodies(); return PlayerControl.LocalPlayer.CanMove && currentBody != null; },
+                        () => IsLocalParamedic() && UCFast.Me.Info().Exists()
+                              && !UCFast.Me.Info().IsDead && usesLeft > 0,
+                        () => { ScanBodies(); return UCFast.Me.CanMove && currentBody.Exists(); },
                         () => { },
                         sprite,
                         CustomButton.ButtonPositions.lowerRowRight,
@@ -355,7 +355,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || paramedic == null || p == null || p != paramedic || __result == null) return;
+                    if (!active || paramedic.Gone() || p.Gone() || !UCFast.Same(p, paramedic) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++)
                         if (__result[i] != null && __result[i].roleId == RoleId.Crewmate) { __result[i] = ParamedicInfo(); replaced = true; }

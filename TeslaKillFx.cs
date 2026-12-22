@@ -55,7 +55,7 @@ namespace UnknownsCollection {
         // GetTruePosition() - never transmitted over the RPC), so the burst spawns exactly where each
         // client already sees the pair standing. A null position marks a spared pole (self-charged
         // Tesla that survives): no burst, no discharge sound there, and no chain without both ends.
-        public static void Play(Vector2? plusPos, Vector2? minusPos) {
+        public static void Play(UnityEngine.Vector2? plusPos, UnityEngine.Vector2? minusPos) {
             try {
                 if (plusPos == null && minusPos == null) return;
 
@@ -91,7 +91,7 @@ namespace UnknownsCollection {
 
                 activeEffects.Add(host);
                 hud.StartCoroutine(Effects.Lerp(Duration, new Action<float>((t) => {
-                    if (host == null) return;
+                    if (host.Gone()) return;
                     float time = Time.time;
                     if (plusSparks != null) AnimateCluster(plusSparks, plusPos.Value, CyanTint, time, t);
                     if (minusSparks != null) AnimateCluster(minusSparks, minusPos.Value, OrangeTint, time, t);
@@ -143,12 +143,12 @@ namespace UnknownsCollection {
             float fade = 1f - t;
             for (int i = 0; i < parts.Length; i++) {
                 var s = parts[i];
-                if (s == null) continue;
+                if (s.Gone()) continue;
                 float a = time * (14f + i * 1.3f) + i * 1.7f;       // fast electric orbit
                 float r = 0.15f + 0.45f * Mathf.Abs(Mathf.Sin(time * 22f + i));
-                s.transform.position = new Vector3(at.x + Mathf.Cos(a) * r, at.y + Mathf.Sin(a) * r, -1.0f);
+                s.SetWorldPos(new Vector3(at.x + Mathf.Cos(a) * r, at.y + Mathf.Sin(a) * r, -1.0f));
                 float flicker = 0.4f + 0.6f * Mathf.Abs(Mathf.Sin(time * 30f + i * 2f));
-                s.color = new Color(tint.r, tint.g, tint.b, flicker * fade);
+                s.SetTint(new Color(tint.r, tint.g, tint.b, flicker * fade));
             }
         }
 
@@ -162,7 +162,7 @@ namespace UnknownsCollection {
             float segLen = Mathf.Clamp(parts.Length > 0 ? len / parts.Length * 1.6f : 0.1f, 0.1f, 1.2f);
             for (int i = 0; i < parts.Length; i++) {
                 var s = parts[i];
-                if (s == null) continue;
+                if (s.Gone()) continue;
                 float u = (i + 0.5f) / parts.Length; // position along the line, 0..1
                 Vector2 pos = Vector2.Lerp(a, b, u);
                 // Stable per-link jitter (deterministic hash, not runtime RNG) plus a fast per-frame
@@ -170,11 +170,11 @@ namespace UnknownsCollection {
                 float jitterBase = Hash(i) - 0.5f;
                 float crackle = Mathf.Sin(time * 26f + i * 3.1f) * 0.4f;
                 pos += perp * (jitterBase * 0.22f + crackle * 0.05f);
-                s.transform.position = new Vector3(pos.x, pos.y, -1.0f);
+                s.SetWorldPos(new Vector3(pos.x, pos.y, -1.0f));
                 s.transform.localRotation = Quaternion.Euler(0f, 0f, ang);
-                s.transform.localScale = new Vector3(segLen, 0.10f, 1f);
+                s.SetLocalScale(new Vector3(segLen, 0.10f, 1f));
                 float flicker = 0.5f + 0.5f * Mathf.Abs(Mathf.Sin(time * 34f + i * 2.7f));
-                s.color = new Color(ChainTint.r, ChainTint.g, ChainTint.b, flicker * fade);
+                s.SetTint(new Color(ChainTint.r, ChainTint.g, ChainTint.b, flicker * fade));
             }
         }
 

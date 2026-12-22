@@ -85,7 +85,7 @@ namespace UnknownsCollection {
         // Smaller reusable burst for the trap trigger's stun-start beat (SaboteurTrap.Trigger) - same
         // converge/impact/dissipate technique at a reduced scale/duration. No screen flash and no zap
         // sound here - the trap already has its own PlayTrapSnap cue for that beat.
-        public static void PlayMiniBurst(Vector2 at) {
+        public static void PlayMiniBurst(UnityEngine.Vector2 at) {
             try { SpawnZapBurst(at, 8, 0.35f, 0.6f); }
             catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogWarning($"[Saboteur] trap burst failed: {e.Message}"); }
         }
@@ -119,12 +119,12 @@ namespace UnknownsCollection {
 
             activeEffects.Add(host);
             hud.StartCoroutine(Effects.Lerp(duration, new Action<float>((t) => {
-                if (host == null) return;
+                if (host.Gone()) return;
                 float time = Time.time;
 
                 for (int i = 0; i < sparks.Length; i++) {
                     var s = sparks[i];
-                    if (s == null) continue;
+                    if (s.Gone()) continue;
                     bool isStreak = i % 3 == 0;
                     float a = time * (14f + i * 1.3f) + i * 1.7f;       // fast electric orbit
                     float orbitR = 0.15f + 0.45f * Mathf.Abs(Mathf.Sin(time * 22f + i));
@@ -135,22 +135,22 @@ namespace UnknownsCollection {
                         ease *= ease; // ease-in
                         float startR = 0.85f + 0.25f * ((i % 5) / 5f);
                         float r = Mathf.Lerp(startR, orbitR, ease);
-                        s.transform.localPosition = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f);
+                        s.SetLocalPos(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f));
                     } else {
-                        s.transform.localPosition = new Vector3(Mathf.Cos(a) * orbitR, Mathf.Sin(a) * orbitR, 0f);
+                        s.SetLocalPos(new Vector3(Mathf.Cos(a) * orbitR, Mathf.Sin(a) * orbitR, 0f));
                     }
                     if (isStreak) s.transform.localRotation = Quaternion.Euler(0, 0, a * Mathf.Rad2Deg);
 
                     float flicker = 0.4f + 0.6f * Mathf.Abs(Mathf.Sin(time * 30f + i * 2f));
                     float fade = t < ConvergeFrac ? 1f : Mathf.Clamp01(1f - (t - ConvergeFrac) / (1f - ConvergeFrac));
-                    s.color = new Color(Violet.r, Violet.g, Violet.b, flicker * fade);
+                    s.SetTint(new Color(Violet.r, Violet.g, Violet.b, flicker * fade));
                 }
 
                 // Impact core flash: quick bloom centered on the converge/dissipate seam, then fade.
-                if (core != null) {
+                if (core.Exists()) {
                     float bloom = Mathf.Clamp01(1f - Mathf.Abs(t - ConvergeFrac) * 8f);
-                    core.transform.localScale = Vector3.one * (0.5f + bloom * 0.9f) * scaleMul;
-                    core.color = new Color(BrightViolet.r, BrightViolet.g, BrightViolet.b, bloom);
+                    core.SetLocalScale(Vector3.one * (0.5f + bloom * 0.9f) * scaleMul);
+                    core.SetTint(new Color(BrightViolet.r, BrightViolet.g, BrightViolet.b, bloom));
                 }
 
                 if (t >= 1f) {
@@ -166,31 +166,31 @@ namespace UnknownsCollection {
         // client where Saboteur.IsLocalSaboteur() already held true at the call site (one-shot gate);
         // TickMarker below re-checks the same condition every frame on top of that (continuous gate, per
         // the Info-Leak-Regel / PoltergeistFx.TickAura pattern) so a stale `markerOn=true` can never leak.
-        public static void SetMarker(Vector2 at, bool on) { markerPos = at; markerOn = on; }
+        public static void SetMarker(UnityEngine.Vector2 at, bool on) { markerPos = at; markerOn = on; }
 
         private static void TickMarker() {
             bool show = markerOn && Saboteur.IsLocalSaboteur();
             if (!show) {
-                if (markerGo != null) markerGo.SetActive(false);
+                if (markerGo.Exists()) markerGo.Show(false);
                 return;
             }
-            if (markerGo == null) {
+            if (markerGo.Gone()) {
                 markerGo = UCFx.NewFxRoot("SaboteurMark", markerPos, -1.3f);
                 markerParts = UCFx.MakeParts(markerGo, 8, i => UCFx.Dot);
             }
-            markerGo.SetActive(true);
-            markerGo.transform.position = new Vector3(markerPos.x, markerPos.y, -1.3f);
+            markerGo.Show(true);
+            markerGo.SetWorldPos(new Vector3(markerPos.x, markerPos.y, -1.3f));
 
             float now = Time.time;
             float pulse = 0.85f + 0.15f * Mathf.Sin(now * 3.2f);
             for (int i = 0; i < markerParts.Length; i++) {
                 var sr = markerParts[i];
-                if (sr == null) continue;
+                if (sr.Gone()) continue;
                 float a = now * 1.4f + i * Mathf.PI * 2f / markerParts.Length;
                 float r = 0.32f * pulse;
-                sr.transform.localPosition = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f);
-                sr.transform.localScale = Vector3.one * 0.16f;
-                sr.color = new Color(Violet.r, Violet.g, Violet.b, 0.5f + 0.25f * Flicker(i));
+                sr.SetLocalPos(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f));
+                sr.SetLocalScale(Vector3.one * 0.16f);
+                sr.SetTint(new Color(Violet.r, Violet.g, Violet.b, 0.5f + 0.25f * Flicker(i)));
             }
         }
 

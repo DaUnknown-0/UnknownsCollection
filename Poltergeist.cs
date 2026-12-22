@@ -40,7 +40,7 @@ using AmongUs.GameOptions;
 namespace UnknownsCollection {
     public static class Poltergeist {
         // ---- Theme ----
-        public static readonly Color Color = new Color(0.62f, 0.42f, 1f); // spectral violet
+        public static readonly UnityEngine.Color Color = new Color(0.62f, 0.42f, 1f); // spectral violet
 
         // ---- Options (IDs 1560-1579) ----
         public static CustomOption SpawnRate;
@@ -179,24 +179,22 @@ namespace UnknownsCollection {
 
         // ---- Shared helpers ----
 
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalPoltergeist() =>
-            active && poltergeist != null && PlayerControl.LocalPlayer != null
-            && poltergeist.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(poltergeist);
         public static bool IsImpostorTeam() =>
-            poltergeist != null && poltergeist.Data != null && poltergeist.Data.Role != null
-            && poltergeist.Data.Role.IsImpostor;
+            poltergeist.Exists() && poltergeist.Info().Exists() && poltergeist.Info().Role.Exists()
+            && poltergeist.Info().Role.IsImpostor;
 
         // The ghost buttons only exist while the Poltergeist is a plain dead ghost in the play phase.
         // Paused during the Pelican's hunt (User 04.10.): the 1-vs-1 is the Pelican's, a haunting ghost
         // would decide it from outside.
         private static bool GhostButtonsUsable() =>
             IsLocalPoltergeist()
-            && PlayerControl.LocalPlayer.Data != null && PlayerControl.LocalPlayer.Data.IsDead
-            && MeetingHud.Instance == null && ExileController.Instance == null
+            && UCFast.Me.Info().Exists() && UCFast.Me.Info().IsDead
+            && !UCFast.InMeeting
             && !PoltergeistManifest.IsManifested
             && !Pelican.HuntRestrictionsActive();
 
@@ -354,14 +352,14 @@ namespace UnknownsCollection {
         // ---- ability triggers (local Poltergeist client) ----
 
         private static OpenableDoor NearestHauntableDoor(float maxDist) {
-            var ship = ShipStatus.Instance;
-            if (ship == null || ship.AllDoors == null || PlayerControl.LocalPlayer == null) return null;
-            Vector2 pos = PlayerControl.LocalPlayer.GetTruePosition();
+            var ship = UCFast.Ship;
+            if (ship.Gone() || ship.AllDoors == null || UCFast.Me.Gone()) return null;
+            Vector2 pos = UCFast.Me.TruePos();
             OpenableDoor best = null;
             float bestD = maxDist;
             foreach (var d in ship.AllDoors) {
-                if (d == null || !d.IsOpen) continue;
-                float dist = Vector2.Distance(pos, d.transform.position);
+                if (d.Gone() || !d.IsOpen) continue;
+                float dist = Vector2.Distance(pos, d.WorldPos());
                 if (dist < bestD) { bestD = dist; best = d; }
             }
             return best;
@@ -372,10 +370,10 @@ namespace UnknownsCollection {
         // them. A CREW ghost does not know who is who, and a button that lights up only next to
         // opponents would point him at the impostors, so he still hexes whoever is nearest.
         private static bool HexTargetAllowed(PlayerControl p, int mode) {
-            if (!IsImpostorTeam() || p == null || p.Data == null || p.Data.Role == null) return true;
+            if (!IsImpostorTeam() || p.Gone() || p.Info().Gone() || p.Info().Role.Gone()) return true;
             // what the impostors see as their own: the vanilla role, the Spy, a raised impostor thrall
-            bool partner = p.Data.Role.IsImpostor
-                           || (Spy.spy != null && Spy.spy.PlayerId == p.PlayerId)
+            bool partner = p.Info().Role.IsImpostor
+                           || (Spy.spy.Exists() && Spy.spy.PlayerId == p.PlayerId)
                            || Necromancer.ShownAsImpostor(p.PlayerId);
             return mode == HexBlind ? !partner : partner;
         }
@@ -387,14 +385,14 @@ namespace UnknownsCollection {
         }
 
         private static PlayerControl NearestLivingPlayer(float maxDist, int hexFilterMode = -1) {
-            if (PlayerControl.LocalPlayer == null) return null;
-            Vector2 pos = PlayerControl.LocalPlayer.GetTruePosition();
+            if (UCFast.Me.Gone()) return null;
+            Vector2 pos = UCFast.Me.TruePos();
             PlayerControl best = null;
             float bestD = maxDist;
-            foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
-                if (!IsAlive(p) || p.PlayerId == PlayerControl.LocalPlayer.PlayerId) continue;
+            foreach (var p in UCFast.Players) {
+                if (!IsAlive(p) || p.PlayerId == UCFast.Me.PlayerId) continue;
                 if (hexFilterMode >= 0 && !HexTargetAllowed(p, hexFilterMode)) continue;
-                float dist = Vector2.Distance(pos, p.GetTruePosition());
+                float dist = Vector2.Distance(pos, p.TruePos());
                 if (dist < bestD) { bestD = dist; best = p; }
             }
             return best;
@@ -456,9 +454,9 @@ namespace UnknownsCollection {
         // map has" is one question with one answer. Nothing else about this method changed.
         internal static SystemTypes ActiveReactorSystem() {
             try {
-                var ship = ShipStatus.Instance;
-                if (ship == null) return 0;
-                if (ship != cachedReactorShip) ResolveReactorCache(ship);
+                var ship = UCFast.Ship;
+                if (ship.Gone()) return 0;
+                if (!UCFast.Same(ship, cachedReactorShip)) ResolveReactorCache(ship);
                 return (cachedReactor != null && cachedReactor.IsActive) ? cachedReactorSys : 0;
             } catch { }
             return 0;
@@ -482,12 +480,12 @@ namespace UnknownsCollection {
         // is live). Reactor/Laboratory mirrors ActiveReactorSystem's own system list.
         private static Vector2 ReactorAnchor(Vector2 fallback) {
             try {
-                var ship = ShipStatus.Instance;
-                if (ship != null && ship.FastRooms != null) {
+                var ship = UCFast.Ship;
+                if (ship.Exists() && ship.FastRooms != null) {
                     foreach (var sys in ReactorSystems) {
                         if (ship.FastRooms.ContainsKey(sys)) {
                             var room = ship.FastRooms[sys];
-                            if (room != null && room.roomArea != null)
+                            if (room.Exists() && room.roomArea.Exists())
                                 return (Vector2)room.roomArea.bounds.center;
                         }
                     }
@@ -728,7 +726,7 @@ namespace UnknownsCollection {
                             SendDoorHaunt(door.Id, DoorDuration?.getFloat() ?? 8f);
                         },
                         () => GhostButtonsUsable(),
-                        () => energy >= (DoorCost?.getFloat() ?? 20f) && NearestHauntableDoor(1.6f) != null,
+                        () => energy >= (DoorCost?.getFloat() ?? 20f) && NearestHauntableDoor(1.6f).Exists(),
                         () => { },
                         UCAssets.DoorIcon,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.lowerRowLeft,
@@ -749,7 +747,7 @@ namespace UnknownsCollection {
                             SendHex(target.PlayerId, (byte)hexMode, HexDuration?.getFloat() ?? 10f);
                         },
                         () => { RefreshAllowedHexModes(); return GhostButtonsUsable() && allowedHexModes.Count > 0; },
-                        () => energy >= (HexCost?.getFloat() ?? 35f) && NearestLivingPlayer(3f, CurrentHexMode()) != null,
+                        () => energy >= (HexCost?.getFloat() ?? 35f) && NearestLivingPlayer(3f, CurrentHexMode()).Exists(),
                         () => { },
                         UCAssets.HexIcon,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.lowerRowCenter,
@@ -794,7 +792,7 @@ namespace UnknownsCollection {
                     if (!active) return;
 
                     float now = Time.time;
-                    bool inMeeting = MeetingHud.Instance != null || ExileController.Instance != null;
+                    bool inMeeting = UCFast.InMeeting;
 
                     // Energy regeneration (local Poltergeist only; paused in meetings).
                     if (IsLocalPoltergeist() && !inMeeting) {
@@ -818,9 +816,9 @@ namespace UnknownsCollection {
                             byte id = expiredHexScratch[i];
                             if (!hexes.TryGetValue(id, out var hex)) continue;
                             hexes.Remove(id);
-                            var target = Helpers.playerById(id);
-                            if (target != null) {
-                                Vector2 pos = target.GetTruePosition();
+                            var target = UCFast.Player(id);
+                            if (target.Exists()) {
+                                Vector2 pos = target.TruePos();
                                 PoltergeistFx.SpawnHexEndBurst(pos, hex.mode);
                                 UCAssets.PlayPoltergeistHexEndAt(pos);
                             }
@@ -828,7 +826,7 @@ namespace UnknownsCollection {
                     }
 
                     // Haunted-door reopen (plain/mushroom doors; auto doors reopen themselves).
-                    if (hauntedDoors.Count > 0 && ShipStatus.Instance != null && ShipStatus.Instance.AllDoors != null) {
+                    if (hauntedDoors.Count > 0 && UCFast.Ship.Exists() && UCFast.Ship.AllDoors != null) {
                         // AUDIT-2026-08-16: same reused-scratch-buffer fix as the hex expiry above.
                         dueDoorScratch.Clear();
                         foreach (var kv in hauntedDoors) {
@@ -837,8 +835,8 @@ namespace UnknownsCollection {
                         for (int i = 0; i < dueDoorScratch.Count; i++) {
                             int id = dueDoorScratch[i];
                             hauntedDoors.Remove(id);
-                            foreach (var d in ShipStatus.Instance.AllDoors) {
-                                if (d == null || d.Id != id || d.IsOpen) continue;
+                            foreach (var d in UCFast.Ship.AllDoors) {
+                                if (d.Gone() || d.Id != id || d.IsOpen) continue;
                                 // If a vanilla door sabotage took the same room over meanwhile, let it own the door.
                                 if (DoorSabotageTimerActive(d.Room)) continue;
                                 d.SetDoorway(true);
@@ -847,12 +845,12 @@ namespace UnknownsCollection {
                     }
 
                     // Everything below needs the Poltergeist himself; a channel he left behind ends here.
-                    if (poltergeist == null) { if (handChanneling) ApplyHandStop(); return; }
+                    if (poltergeist.Gone()) { if (handChanneling) ApplyHandStop(); return; }
 
                     // Ghost Hand channel: drain + keep FX on the ghost, stop when spent or fixed.
                     if (handChanneling) {
                         // Ring sits at the reactor (public), not on the ghost's hidden position.
-                        PoltergeistFx.SetChannel(ReactorAnchor(poltergeist.GetTruePosition()), true);
+                        PoltergeistFx.SetChannel(ReactorAnchor(poltergeist.TruePos()), true);
                         if (IsLocalPoltergeist()) {
                             energy -= (HandDrainPerSecond?.getFloat() ?? 5f) * Time.deltaTime;
                             bool sabotageGone = ActiveReactorSystem() == 0;
@@ -860,8 +858,8 @@ namespace UnknownsCollection {
                                 energy = Mathf.Max(0, energy);
                                 StopGhostHand(releaseConsole: !sabotageGone);
                             }
-                        } else if (AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost
-                                   && (poltergeist.Data == null || poltergeist.Data.Disconnected)) {
+                        } else if (UCFast.AmHost
+                                   && (poltergeist.Info().Gone() || poltergeist.Info().Disconnected)) {
                             // Host fallback: the Poltergeist disconnected mid-channel. The stop goes to
                             // EVERYONE (audit 08.10.: ApplyHandStop() alone only ended the host's own copy
                             // of the channel, the ring and drain FX kept running on the other clients) and
@@ -916,14 +914,14 @@ namespace UnknownsCollection {
             }
 
             private static bool GhostButtonsUsableForHand() =>
-                IsLocalPoltergeist() && PlayerControl.LocalPlayer.Data != null
-                && PlayerControl.LocalPlayer.Data.IsDead && !PoltergeistManifest.IsManifested
+                IsLocalPoltergeist() && UCFast.Me.Info().Exists()
+                && UCFast.Me.Info().IsDead && !PoltergeistManifest.IsManifested
                 && !Pelican.HuntRestrictionsActive();
 
             private static bool DoorSabotageTimerActive(SystemTypes room) {
                 try {
-                    var ship = ShipStatus.Instance;
-                    if (ship == null || !ship.Systems.ContainsKey(SystemTypes.Doors)) return false;
+                    var ship = UCFast.Ship;
+                    if (ship.Gone() || !ship.Systems.ContainsKey(SystemTypes.Doors)) return false;
                     var doors = ship.Systems[SystemTypes.Doors].TryCast<DoorsSystemType>();
                     return doors != null && doors.GetTimer(room) > 0f;
                 } catch { return false; }
@@ -965,7 +963,7 @@ namespace UnknownsCollection {
             if (!active) return 1f;
             if (!hexes.TryGetValue(pid, out var hex)) return 1f;
             if (hex.mode != HexSpeed || Time.time >= hex.end) return 1f;
-            if (MeetingHud.Instance != null || ExileController.Instance != null) return 1f; // no boost during meetings
+            if (UCFast.InMeeting) return 1f; // no boost during meetings
             return 1.4f;
         }
 
@@ -973,11 +971,11 @@ namespace UnknownsCollection {
         static class HexSpeedOwnerPatch {
             public static void Postfix(PlayerPhysics __instance) {
                 try {
-                    if (!active || __instance.myPlayer == null || __instance.myPlayer.Data == null) return;
-                    if (!__instance.AmOwner || __instance.myPlayer.Data.IsDead || !__instance.myPlayer.CanMove) return;
+                    if (!active || __instance.myPlayer.Gone() || __instance.myPlayer.Info().Gone()) return;
+                    if (!__instance.Mine() || __instance.myPlayer.Info().IsDead || !__instance.myPlayer.CanMove) return;
                     float m = HexSpeedMult(__instance.myPlayer.PlayerId);
                     if (m == 1f) return;
-                    __instance.body.velocity *= m;
+                    __instance.body.ScaleVelocity(m);
                 } catch { }
             }
         }
@@ -986,11 +984,11 @@ namespace UnknownsCollection {
         static class HexSpeedRemotePatch {
             public static void Postfix(CustomNetworkTransform __instance) {
                 try {
-                    if (!active || __instance.myPlayer == null || __instance.myPlayer.Data == null) return;
-                    if (__instance.AmOwner || __instance.myPlayer.Data.IsDead) return;
+                    if (!active || __instance.myPlayer.Gone() || __instance.myPlayer.Info().Gone()) return;
+                    if (__instance.Mine() || __instance.myPlayer.Info().IsDead) return;
                     float m = HexSpeedMult(__instance.myPlayer.PlayerId);
                     if (m == 1f) return;
-                    __instance.body.velocity *= m;
+                    __instance.body.ScaleVelocity(m);
                 } catch { }
             }
         }
@@ -1039,7 +1037,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || poltergeist == null || p == null || p != poltergeist || __result == null) return;
+                    if (!active || poltergeist.Gone() || p.Gone() || !UCFast.Same(p, poltergeist) || __result == null) return;
                     if (!__result.Contains(PoltergeistInfo()))
                         __result.Insert(0, PoltergeistInfo());
                 } catch (Exception e) {

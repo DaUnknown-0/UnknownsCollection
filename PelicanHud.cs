@@ -74,7 +74,7 @@ namespace UnknownsCollection {
         // ---- Belly (Pelican only) -------------------------------------------------------------
 
         private static void EnsureBelly() {
-            if (bellyText != null) return;
+            if (bellyText.Exists()) return;
             var hud = HudManager.Instance;
             if (hud == null) return;
 
@@ -107,19 +107,19 @@ namespace UnknownsCollection {
         // since the last call, so the string.Join/localization rebuild below can be skipped.
         public static void ShowBelly(List<string> names, int namesVersion) {
             EnsureBelly();
-            if (bellyText == null) return;
-            if (bellyIcon != null) {
-                bellyIcon.gameObject.SetActive(true);
+            if (bellyText.Gone()) return;
+            if (bellyIcon.Exists()) {
+                bellyIcon.Show(true);
                 // The belly "fills up": a gentle tint shift plus a slow breathing pulse once it is
                 // carrying anyone, so the Pelican notices the state change out of the corner of his eye.
                 // This stays outside the throttle below - it animates continuously off Time.time, not
                 // off the swallowed contents.
                 bool full = names != null && names.Count > 0;
                 float pulse = full ? 1f + 0.05f * Mathf.Sin(Time.time * 2.2f) : 1f;
-                bellyIcon.transform.localScale = Vector3.one * 0.60f * pulse;
-                bellyIcon.color = full ? Color.white : new Color(1f, 1f, 1f, 0.55f);
+                bellyIcon.SetLocalScale(Vector3.one * 0.60f * pulse);
+                bellyIcon.SetTint(full ? Color.white : new Color(1f, 1f, 1f, 0.55f));
             }
-            bellyText.gameObject.SetActive(true);
+            bellyText.Show(true);
 
             // AUDIT-2026-08-16: string.Join plus two localization lookups only need to run again once
             // the swallowed set actually changed, not on every one of the ~60 frames/second this is
@@ -141,7 +141,7 @@ namespace UnknownsCollection {
         }
 
         public static void HideBelly() {
-            if (bellyText != null && bellyText.gameObject.activeSelf) bellyText.gameObject.SetActive(false);
+            if (bellyText.Exists() && bellyText.IsOn()) bellyText.Show(false);
             if (bellyIcon != null && bellyIcon.gameObject.activeSelf) bellyIcon.gameObject.SetActive(false);
         }
 
@@ -152,7 +152,7 @@ namespace UnknownsCollection {
         private const float HuntGap = 0.28f;    // clearance between the version block and the countdown
 
         private static void EnsureHunt() {
-            if (huntText != null) return;
+            if (huntText.Exists()) return;
             var hud = HudManager.Instance;
             if (hud == null) return;
             var go = new GameObject("PelicanHuntCountdown");
@@ -174,33 +174,33 @@ namespace UnknownsCollection {
         // box, so this counts whatever the block actually prints - vanilla ping line, TOR, and every
         // mod that appended a line of its own - without this file knowing any of them.
         private static void PositionHunt() {
-            if (huntText == null) return;
+            if (huntText.Gone()) return;
             float y = HuntY;
             try {
-                var hud = HudManager.Instance;
-                if (hud != null && pingTracker != null && pingTracker.text != null) {
+                var hud = UCFast.Hud;
+                if (hud.Exists() && pingTracker.Exists() && pingTracker.text.Exists()) {
                     // Re-resolve only when the source identity changed or the cached component was
                     // destroyed (HudManager rebuild) - not on every frame.
-                    if (pingTrackerRenderer == null || pingTrackerRendererSource != pingTracker) {
+                    if (pingTrackerRenderer.Gone() || !UCFast.Same(pingTrackerRendererSource, pingTracker)) {
                         pingTrackerRendererSource = pingTracker;
                         pingTrackerRenderer = pingTracker.text.GetComponent<Renderer>();
                     }
                     var r = pingTrackerRenderer;
-                    if (r != null && r.isVisible) {
+                    if (r.Exists() && r.isVisible) {
                         float localBottom = hud.transform.InverseTransformPoint(
                             new Vector3(0f, r.bounds.min.y, 0f)).y;
                         y = Mathf.Clamp(localBottom - HuntGap, HuntMinY, HuntY);
                     }
                 }
             } catch { }
-            var p = huntText.transform.localPosition;
-            if (!Mathf.Approximately(p.y, y)) huntText.transform.localPosition = new Vector3(p.x, y, p.z);
+            var p = huntText.transform.LocalPos();
+            if (!Mathf.Approximately(p.y, y)) huntText.transform.SetLocalPos(new Vector3(p.x, y, p.z));
         }
 
         public static void ShowHunt(float secondsLeft) {
             EnsureHunt();
-            if (huntText == null) return;
-            huntText.gameObject.SetActive(true);
+            if (huntText.Gone()) return;
+            huntText.Show(true);
             float s = Mathf.Max(0f, secondsLeft);
             // AUDIT-2026-08-16: the displayed mm:ss only moves once a second; skip the localization
             // lookup, string concatenation and both ToString() calls on the ~59 frames out of 60 where
@@ -224,7 +224,7 @@ namespace UnknownsCollection {
         }
 
         public static void HideHunt() {
-            if (huntText != null && huntText.gameObject.activeSelf) huntText.gameObject.SetActive(false);
+            if (huntText.Exists() && huntText.IsOn()) huntText.Show(false);
         }
 
         public static void HideAll() { HideBelly(); HideHunt(); }

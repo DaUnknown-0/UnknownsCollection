@@ -99,7 +99,7 @@ namespace UnknownsCollection {
         /// instead of giving up on it for good).</summary>
         internal static bool Waiting(string res) {
             if (res == null || !ByRes.TryGetValue(res, out var e) || Confirmed(e)) return false;
-            if (_host == null) return false;                                   // store not started: nothing will come
+            if (_host.Gone()) return false;                                   // store not started: nothing will come
             int tries;
             lock (Gate) tries = e.Tries;
             if (tries < MaxTries || _verifying) return true;
@@ -238,7 +238,7 @@ namespace UnknownsCollection {
 
         /// <summary>Main thread (UnknownsCollectionUpdater.Update): re-check changed files, start downloads, report arrivals.</summary>
         internal static void Tick() {
-            if (_host == null) return;
+            if (_host.Gone()) return;
             while (Arrived.TryDequeue(out var res)) {
                 try { FileArrived?.Invoke(res); } catch (Exception ex) { Warn($"arrival handler ({res}): {ex.Message}"); }
             }

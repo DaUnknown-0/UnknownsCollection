@@ -113,7 +113,7 @@ namespace UnknownsCollection {
             try {
                 if (Enabled == null || !Enabled.getBool()) return;
                 var wolf = Werewolf.werewolf;
-                if (wolf == null || wolf.Data == null || !wolf.Data.IsDead) return;
+                if (wolf.Gone() || wolf.Info().Gone() || !wolf.Info().IsDead) return;
 
                 // NOT throttled: while the flipbook plays, the beast IS the animation, and the body
                 // the game spawns for the same kill would lie next to it as a second victim. The
@@ -122,7 +122,7 @@ namespace UnknownsCollection {
 
                 // No carcass to hand over means the wolf died some other way: leave the vanilla
                 // corpse exactly as it is.
-                if (WerewolfFx.DeathCarcass == null) return;
+                if (WerewolfFx.DeathCarcass.Gone()) return;
 
                 if (Time.time < nextTry) return;
                 nextTry = Time.time + RetryInterval;

@@ -40,7 +40,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Saboteur {
         // ---- Theme ----
-        public static readonly Color Color = Palette.ImpostorRed; // impostor role -> red role tag (matches UCRoleDraft)
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed; // impostor role -> red role tag (matches UCRoleDraft)
 
         // ---- Options (IDs 1410-1428) ----
         public static CustomOption SpawnRate;            // 1410 (header) - impostor role chance
@@ -224,14 +224,13 @@ namespace UnknownsCollection {
         // ====================================================================
         // Helpers
         // ====================================================================
-        internal static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        internal static bool InMeeting() => UCFast.InMeeting;
 
-        internal static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        internal static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
 
         internal static int AliveCount() {
             int n = 0;
-            foreach (PlayerControl p in PlayerControl.AllPlayerControls)
+            foreach (PlayerControl p in UCFast.Players)
                 if (IsAlive(p)) n++;
             return n;
         }
@@ -244,8 +243,7 @@ namespace UnknownsCollection {
         }
 
         internal static bool IsLocalSaboteur() =>
-            saboteur != null && PlayerControl.LocalPlayer != null
-            && saboteur.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            UCFast.IsMe(saboteur);
 
         // A plain TOR Impostor not already claimed by another UC role (shared rule, see UCPromotion).
         // The claim registry excludes the Tesla (and any other UC role) so two never land on one player.
@@ -642,7 +640,7 @@ namespace UnknownsCollection {
         // expires. (Setting to base is what TOR's clamp allows; without this AU would tick it straight down.)
         private static void KillPenaltyHold() {
             if (killHoldUntil <= 0f) return;
-            if (!IsLocalSaboteur() || saboteur == null || !IsAlive(saboteur)) { killHoldUntil = 0f; return; }
+            if (!IsLocalSaboteur() || saboteur.Gone() || !IsAlive(saboteur)) { killHoldUntil = 0f; return; }
             if (InMeeting()) { killHoldUntil = 0f; return; } // meetings reset kill cooldowns anyway
             if (Time.time >= killHoldUntil) { killHoldUntil = 0f; return; }
             float baseCd = GameOptionsManager.Instance.currentNormalGameOptions.KillCooldown;
@@ -812,15 +810,15 @@ namespace UnknownsCollection {
             // a up-to-0.5s delay in noticing it is harmless.
             bool destroyedCacheEntry = false;
             if (consoleCache != null && consoleCache.Length > 0 && Time.time - consoleCacheLivenessCheckTime >= 0.5f) {
-                destroyedCacheEntry = consoleCache[0] == null;
+                destroyedCacheEntry = consoleCache[0].Gone();
                 // Only push the throttle timestamp out when the probe came back clean. If it found a
                 // destroyed entry but the rebuild below doesn't run (ss == null), advancing the
                 // timestamp here would leave the stale cache in place for another 0.5s instead of
                 // re-probing on the very next call once ss is valid again.
                 if (!destroyedCacheEntry) consoleCacheLivenessCheckTime = Time.time;
             }
-            bool stale = consoleCache == null || consoleCache.Length == 0 || consoleShip != ss || destroyedCacheEntry;
-            if (stale && ss != null) {
+            bool stale = consoleCache == null || consoleCache.Length == 0 || !UCFast.Same(consoleShip, ss) || destroyedCacheEntry;
+            if (stale && ss.Exists()) {
                 consoleCache = UnityEngine.Object.FindObjectsOfType<Console>();
                 sabotageableCache = new bool[consoleCache.Length];
                 for (int i = 0; i < consoleCache.Length; i++) sabotageableCache[i] = IsSabotageableConsole(consoleCache[i]);
@@ -834,7 +832,7 @@ namespace UnknownsCollection {
         // reactor/oxygen). We do NOT require TaskTypes to be non-empty: some task consoles leave it
         // empty, and a non-task console simply never triggers the kill (harmless).
         private static bool IsSabotageableConsole(Console c) {
-            if (c == null) return false;
+            if (c.Gone()) return false;
             if (c.TaskTypes != null) {
                 foreach (var tt in c.TaskTypes) {
                     if (tt == TaskTypes.FixLights || tt == TaskTypes.FixComms || tt == TaskTypes.RestoreOxy
@@ -846,21 +844,21 @@ namespace UnknownsCollection {
         }
 
         private static Console FindUsableConsoleInRange() {
-            var me = PlayerControl.LocalPlayer;
-            if (me == null) return null;
-            Vector2 here = me.GetTruePosition();
+            var me = UCFast.Me;
+            if (me.Gone()) return null;
+            Vector2 here = me.TruePos();
             var consoles = GetConsoles();
             var sabotageable = sabotageableCache;
             Console best = null;
             float bestDist = float.MaxValue;
             for (int i = 0; i < consoles.Length; i++) {
                 var c = consoles[i];
-                if (c == null || sabotageable == null || i >= sabotageable.Length || !sabotageable[i]) continue;
+                if (c.Gone() || sabotageable == null || i >= sabotageable.Length || !sabotageable[i]) continue;
                 // Be generous: at least 1.5 units. Console transforms are often offset from where the
                 // player stands, so a tight range made the SABOTAGE button never light up (diag showed
                 // consoleInRange=False even while standing in a task room).
                 float ud = Mathf.Max(c.UsableDistance, 1.5f);
-                float d = Vector2.Distance(here, (Vector2)c.transform.position);
+                float d = Vector2.Distance(here, (Vector2)c.WorldPos());
                 if (d <= ud && d < bestDist) { bestDist = d; best = c; }
             }
             return best;
@@ -913,13 +911,13 @@ namespace UnknownsCollection {
 
         // Sum of the local player's task progress (per-step), used to detect "a step just completed".
         private static int LocalTaskProgress() {
-            var me = PlayerControl.LocalPlayer;
-            if (me == null || me.myTasks == null) return 0;
+            var me = UCFast.Me;
+            if (me.Gone() || me.myTasks == null) return 0;
             int sum = 0;
             foreach (PlayerTask t in me.myTasks.GetFastEnumerator()) {
-                if (t == null) continue;
+                if (t.Gone()) continue;
                 var npt = t.TryCast<NormalPlayerTask>();
-                if (npt != null) sum += npt.taskStep;
+                if (npt.Exists()) sum += npt.taskStep;
                 else if (t.IsComplete) sum += 1;
             }
             return sum;
@@ -947,9 +945,9 @@ namespace UnknownsCollection {
         // Runs every HUD frame on every client. When the LOCAL player completes a task step while
         // standing on the sabotaged console, request the kill from the host. Impostors never trigger it.
         private static void VictimPoll() {
-            var me = PlayerControl.LocalPlayer;
+            var me = UCFast.Me;
             if (!active || !sabotagedActive || !IsAlive(me) || InMeeting()) { progressInit = false; return; }
-            if (me.Data.Role != null && me.Data.Role.IsImpostor) { progressInit = false; return; }
+            if (me.Info().Role.Exists() && me.Info().Role.IsImpostor) { progressInit = false; return; }
 
             int prog = LocalTaskProgress();
             if (progressInit && prog > lastProgress) {
@@ -964,14 +962,14 @@ namespace UnknownsCollection {
                 // player opened-then-aborted the sabotaged console's minigame, but it rules out the far more
                 // common case of misattributing a nearby-but-uninvolved console, or a step completing
                 // anywhere else on the map.
-                bool fresh = lastUsedConsole != null && (Time.time - lastUsedConsoleTime) <= ConsoleUseFreshnessWindow;
+                bool fresh = lastUsedConsole.Exists() && (Time.time - lastUsedConsoleTime) <= ConsoleUseFreshnessWindow;
                 bool atSabotagedConsole = fresh && Vector2.Distance(
-                    (Vector2)lastUsedConsole.transform.position, new Vector2(sabotagedX, sabotagedY)) < 0.01f;
+                    (Vector2)lastUsedConsole.WorldPos(), new Vector2(sabotagedX, sabotagedY)) < 0.01f;
                 UnknownsCollectionPlugin.Logger?.LogInfo(
                     $"[Saboteur] task step completed (prog {lastProgress}->{prog}); lastUsedConsole=" +
-                    $"{(lastUsedConsole != null ? lastUsedConsole.name : "null")} fresh={fresh} atSabotagedConsole={atSabotagedConsole}");
+                    $"{(lastUsedConsole.Exists() ? lastUsedConsole.name : "null")} fresh={fresh} atSabotagedConsole={atSabotagedConsole}");
                 if (atSabotagedConsole) {
-                    Vector2 truePos = me.GetTruePosition();
+                    Vector2 truePos = me.TruePos();
                     SendRequestKill(me.PlayerId, truePos.x, truePos.y);
                 }
                 // One-shot: this Use() has now been consumed for a step-completion decision either way, so
@@ -982,44 +980,12 @@ namespace UnknownsCollection {
             progressInit = true;
         }
 
-        // Throttled diagnostic for the local Saboteur - reveals which gate blocks an ability.
-        private static float lastDiag;
-        private static void Diag() {
-            try {
-                if (!IsLocalSaboteur() || InMeeting()) return;
-                if (Time.time - lastDiag < 2f) return;
-                lastDiag = Time.time;
-                var room = HudManager.Instance?.roomTracker?.LastRoom?.RoomId;
-
-                // Console scan stats (the SABOTAGE button depends on finding a nearby task console).
-                int total = 0, sabable = 0;
-                float nearest = float.MaxValue;
-                var me = PlayerControl.LocalPlayer;
-                if (me != null) {
-                    Vector2 here = me.GetTruePosition();
-                    foreach (var c in GetConsoles()) {
-                        if (c == null) continue;
-                        total++;
-                        if (!IsSabotageableConsole(c)) continue;
-                        sabable++;
-                        float d = Vector2.Distance(here, (Vector2)c.transform.position);
-                        if (d < nearest) nearest = d;
-                    }
-                }
-                UnknownsCollectionPlugin.Logger?.LogInfo(
-                    $"[Saboteur][diag] active={active} tokens={tokens} trapCost={TrapCost()} sabCost={(SabotageTokenCost != null ? Mathf.RoundToInt(SabotageTokenCost.getFloat()) : 1)} " +
-                    $"traps={SaboteurTrap.ActiveCount}/{MaxTraps()} canPlace={SaboteurTrap.CanPlaceHere()} room={room} " +
-                    $"consoles={total} sabotageable={sabable} nearestConsoleDist={(nearest == float.MaxValue ? -1f : nearest):F2} " +
-                    $"inRange={(FindUsableConsoleInRange() != null)} sabotagedActive={sabotagedActive}");
-            } catch { }
-        }
-
         [HarmonyPatch(typeof(HudManager), nameof(HudManager.Update))]
         static class SabotageHudUpdatePatch {
             public static void Postfix() {
                 try {
                     VictimPoll(); KillPenaltyHold(); SaboteurTrap.Update(); SaboteurScanUI.Update();
-                    PlaceSearchButton(); UpdateSelfLimpIndicator(); Diag();
+                    PlaceSearchButton(); UpdateSelfLimpIndicator();
                 }
                 catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogError($"[Saboteur] HUD poll failed: {e}"); }
             }
@@ -1031,21 +997,21 @@ namespace UnknownsCollection {
         private static SpriteRenderer selfLimpIndicator;
 
         private static void UpdateSelfLimpIndicator() {
-            if (selfLimpButton == null || selfLimpButton.actionButtonGameObject == null) return;
-            if (selfLimpIndicator == null) {
+            if (selfLimpButton == null || selfLimpButton.actionButtonGameObject.Gone()) return;
+            if (selfLimpIndicator.Gone()) {
                 var go = new GameObject("SelfLimpIndicator") { layer = selfLimpButton.actionButtonGameObject.layer };
                 go.transform.SetParent(selfLimpButton.actionButtonGameObject.transform, false);
-                go.transform.localPosition = new Vector3(0.55f, 0.55f, -0.1f);
-                go.transform.localScale = Vector3.one * 0.35f;
+                go.SetLocalPos(new Vector3(0.55f, 0.55f, -0.1f));
+                go.SetLocalScale(Vector3.one * 0.35f);
                 selfLimpIndicator = go.AddComponent<SpriteRenderer>();
                 selfLimpIndicator.sprite = UCFx.Ring;
             }
-            bool visible = selfLimpButton.actionButtonGameObject.activeSelf;
-            selfLimpIndicator.enabled = visible;
+            bool visible = selfLimpButton.actionButtonGameObject.IsOn();
+            selfLimpIndicator.SetOn(visible);
             if (!visible) return;
-            selfLimpIndicator.color = SaboteurTrap.SelfLimping
+            selfLimpIndicator.SetTint(SaboteurTrap.SelfLimping
                 ? new Color(1f, 0.35f, 0.95f, 0.95f)  // active: bright violet-pink ring
-                : new Color(1f, 1f, 1f, 0.18f);        // inactive: faint outline only
+                : new Color(1f, 1f, 1f, 0.18f));        // inactive: faint outline only
         }
 
         // Keep the crew SEARCH button from sitting on top of another role's ability button: each frame
@@ -1061,55 +1027,7 @@ namespace UnknownsCollection {
             TheOtherRoles.Objects.CustomButton.ButtonPositions.upperRowRight,
             TheOtherRoles.Objects.CustomButton.ButtonPositions.highRowRight,
         };
-        private static readonly Vector3 SearchFallbackSlot =
-            TheOtherRoles.Objects.CustomButton.ButtonPositions.highRowRight + new Vector3(0f, 0.6f, 0f);
-        private const float SlotEps = 0.25f;
-
-        // The VANILLA HUD buttons (vent/ability/pet/kill/sabotage) are NOT CustomButtons, but they live
-        // in the same bottom-right grid - e.g. the Vulture's vent button sits exactly on lowerRowRight.
-        // Collect the active ones as offsets from the UseButton anchor (the same anchor CustomButton
-        // positions against), so PlaceSearchButton treats their slots as occupied too.
-        private static readonly List<Vector3> vanillaOffsets = new List<Vector3>();
-        private static List<Vector3> ActiveVanillaButtonOffsets(HudManager hud) {
-            vanillaOffsets.Clear();
-            if (hud == null || hud.UseButton == null) return vanillaOffsets;
-            Vector3 anchor = hud.UseButton.transform.localPosition;
-            void Add(ActionButton b) {
-                if (b != null && b.isActiveAndEnabled)
-                    vanillaOffsets.Add(b.transform.localPosition - anchor);
-            }
-            Add(hud.ImpostorVentButton);
-            Add(hud.SabotageButton);
-            Add(hud.AbilityButton);
-            Add(hud.PetButton);
-            Add(hud.KillButton);
-            return vanillaOffsets;
-        }
-
-        private static bool SlotMatches(float x, float y, Vector3 slot) =>
-            Mathf.Abs(x - slot.x) < SlotEps && Mathf.Abs(y - slot.y) < SlotEps;
-
-        private static void PlaceSearchButton() {
-            if (searchButton == null || searchButton.actionButtonGameObject == null) return;
-            if (!searchButton.actionButtonGameObject.activeSelf) return; // only while visible
-
-            var occupied = ActiveVanillaButtonOffsets(searchButton.hudManager ?? HudManager.Instance);
-
-            Vector3 chosen = SearchFallbackSlot;
-            foreach (var slot in SearchSlots) {
-                bool free = true;
-                foreach (var b in TheOtherRoles.Objects.CustomButton.buttons) {
-                    if (b == null || b == searchButton || b.mirror) continue;
-                    if (b.actionButtonGameObject == null || !b.actionButtonGameObject.activeSelf) continue;
-                    if (SlotMatches(b.PositionOffset.x, b.PositionOffset.y, slot)) { free = false; break; }
-                }
-                if (free)
-                    foreach (var off in occupied)
-                        if (SlotMatches(off.x, off.y, slot)) { free = false; break; }
-                if (free) { chosen = slot; break; }
-            }
-            searchButton.PositionOffset = chosen;
-        }
+        private static void PlaceSearchButton() => UCButtonSlots.Place(searchButton, SearchSlots);
 
         // ====================================================================
         // Buttons (created once per HUD): the Saboteur's SABOTAGE button.
@@ -1123,8 +1041,8 @@ namespace UnknownsCollection {
         // without leaking whether a Saboteur actually spawned (Garlic/Vampire anti-leak pattern).
         private static bool CouldSpawn() => SpawnRate != null && SpawnRate.getSelection() > 0;
         private static bool LocalIsImpostor() {
-            var me = PlayerControl.LocalPlayer;
-            return me != null && me.Data != null && me.Data.Role != null && me.Data.Role.IsImpostor;
+            var me = UCFast.Me;
+            return me.Exists() && me.Info().Exists() && me.Info().Role.Exists() && me.Info().Role.IsImpostor;
         }
 
         private static int TrapCost() => TrapTokenCost != null ? Mathf.RoundToInt(TrapTokenCost.getFloat()) : 1;
@@ -1152,11 +1070,11 @@ namespace UnknownsCollection {
                             sabotageButton.Timer = sabotageButton.MaxTimer;
                         },
                         () => active && IsLocalSaboteur() && !sabotagedActive
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead
                               && tokens >= (SabotageTokenCost != null ? Mathf.RoundToInt(SabotageTokenCost.getFloat()) : 1),
                         // The host refuses the kill below the alive minimum and after the round's kill;
                         // the button says so up front instead of letting the token fizzle (04.10.).
-                        () => PlayerControl.LocalPlayer.CanMove && FindUsableConsoleInRange() != null
+                        () => UCFast.Me.CanMove && FindUsableConsoleInRange().Exists()
                               && !killUsedThisRound && AliveCount() >= (MinAliveForKill?.getFloat() ?? 4f),
                         () => { },
                         sabotageSprite,
@@ -1180,9 +1098,9 @@ namespace UnknownsCollection {
                             trapButton.Timer = trapButton.MaxTimer;
                         },
                         () => active && IsLocalSaboteur()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead
                               && tokens >= TrapCost() && SaboteurTrap.ActiveCount < MaxTraps(),
-                        () => PlayerControl.LocalPlayer.CanMove && SaboteurTrap.CanPlaceHere()
+                        () => UCFast.Me.CanMove && SaboteurTrap.CanPlaceHere()
                               && AliveCount() >= (MinAliveForTraps?.getFloat() ?? 3f),   // traps are inert below it
                         () => { },
                         trapSprite,
@@ -1198,8 +1116,8 @@ namespace UnknownsCollection {
                     selfLimpButton = new TheOtherRoles.Objects.CustomButton(
                         () => SendSelfLimp(!SaboteurTrap.SelfLimping),
                         () => active && IsLocalSaboteur() && SelfLimp != null && SelfLimp.getBool()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => PlayerControl.LocalPlayer.CanMove,
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => UCFast.Me.CanMove,
                         () => { },
                         selfLimpSprite,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.upperRowLeft,
@@ -1222,9 +1140,9 @@ namespace UnknownsCollection {
                         },
                         () => CouldSpawn() && (CrewCanSearch == null || CrewCanSearch.getBool())
                               && !LocalIsImpostor()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead
                               && !SaboteurScanUI.IsOpen,
-                        () => PlayerControl.LocalPlayer.CanMove && FindConsoleForSearch() != null,
+                        () => UCFast.Me.CanMove && FindConsoleForSearch().Exists(),
                         () => { },
                         GetSearchSprite(),
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.lowerRowRight,
@@ -1249,7 +1167,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || saboteur == null || p == null || p != saboteur || __result == null) return;
+                    if (!active || saboteur.Gone() || p.Gone() || !UCFast.Same(p, saboteur) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) {

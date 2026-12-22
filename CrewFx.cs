@@ -36,7 +36,7 @@ namespace UnknownsCollection {
             UCFx.RegisterReset(Clear);
         }
 
-        public static void SpawnPoof(Vector2 at, Color tint, float life = 0.9f, int count = 16) {
+        public static void SpawnPoof(UnityEngine.Vector2 at, UnityEngine.Color tint, float life = 0.9f, int count = 16) {
             try {
                 var go = UCFx.NewFxRoot("CrewPoofFx", at);
                 var parts = UCFx.MakeParts(go, count, i => (i % 3 == 0) ? UCFx.Streak : UCFx.Smoke);
@@ -56,12 +56,13 @@ namespace UnknownsCollection {
         }
 
         private static void Tick() {
+            if (puffs.Count == 0) return;
             try {
                 float now = Time.time;
                 for (int i = puffs.Count - 1; i >= 0; i--) {
                     var p = puffs[i];
-                    if (p.go == null || now - p.start >= p.life) {
-                        if (p.go != null) UnityEngine.Object.Destroy(p.go);
+                    if (p.go.Gone() || now - p.start >= p.life) {
+                        if (p.go.Exists()) UnityEngine.Object.Destroy(p.go);
                         puffs.RemoveAt(i);
                         continue;
                     }
@@ -81,7 +82,7 @@ namespace UnknownsCollection {
         private static void Animate(Puff p, float t) {
             for (int i = 0; i < p.parts.Length; i++) {
                 var sr = p.parts[i];
-                if (sr == null) continue;
+                if (sr.Gone()) continue;
                 float u = Hash(p.seed + i);
                 float v = Hash(p.seed + i * 7 + 3);
                 float ang = u * Mathf.PI * 2f;
@@ -89,11 +90,11 @@ namespace UnknownsCollection {
                 float r = 0.15f + ease * (0.7f + 0.5f * v);
                 var pos = Rot(ang, r);
                 pos.y += ease * 0.55f; // buoyant drift
-                sr.transform.localPosition = pos;
-                sr.transform.localScale = Vector3.one * (0.30f + 0.22f * v) * (0.6f + t * 0.8f);
+                sr.SetLocalPos(pos);
+                sr.SetLocalScale(Vector3.one * (0.30f + 0.22f * v) * (0.6f + t * 0.8f));
                 var baseTint = Color.Lerp(Color.white, p.tint, 0.35f + v * 0.35f);
-                sr.color = new Color(baseTint.r, baseTint.g, baseTint.b, Mathf.Clamp01((1f - ease) * 0.85f));
-                if (i % 3 == 0) sr.color = new Color(1f, 1f, 1f, Mathf.Clamp01(1f - t * 4f)); // brief core flash
+                sr.SetTint(new Color(baseTint.r, baseTint.g, baseTint.b, Mathf.Clamp01((1f - ease) * 0.85f)));
+                if (i % 3 == 0) sr.SetTint(new Color(1f, 1f, 1f, Mathf.Clamp01(1f - t * 4f))); // brief core flash
             }
         }
 

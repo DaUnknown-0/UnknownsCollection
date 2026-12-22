@@ -40,7 +40,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Manipulator {
         // ---- Theme ----
-        public static readonly Color Color = Palette.ImpostorRed; // impostor role -> red role tag
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed; // impostor role -> red role tag
 
         // ---- Options (IDs 1590-1595) ----
         public static CustomOption SpawnRate;
@@ -97,13 +97,11 @@ namespace UnknownsCollection {
             UCRpc.Register(RpcId, HandleModuleRpc);
         }
 
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalManipulator() =>
-            active && manipulator != null && PlayerControl.LocalPlayer != null
-            && manipulator.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && UCFast.IsMe(manipulator);
         public static bool IsFaking() => active && Time.time < fakeUntil;
 
         // The lie is for the crew: the Manipulator's impostor partners read the real devices
@@ -111,8 +109,8 @@ namespace UnknownsCollection {
         private static bool FakingForLocal() {
             if (!IsFaking()) return false;
             try {
-                var me = PlayerControl.LocalPlayer;
-                if (me != null && me.Data != null && me.Data.Role != null && me.Data.Role.IsImpostor) return false;
+                var me = UCFast.Me;
+                if (me.Exists() && me.Info().Exists() && me.Info().Role.Exists() && me.Info().Role.IsImpostor) return false;
             } catch { }
             return true;
         }
@@ -264,9 +262,9 @@ namespace UnknownsCollection {
                     manipulateButton = new TheOtherRoles.Objects.CustomButton(
                         () => SendManipulate(rnd.Next(int.MinValue, int.MaxValue), Duration?.getFloat() ?? 12f),
                         () => active && IsLocalManipulator()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead
                               && CanFakeAnything(),
-                        () => PlayerControl.LocalPlayer.CanMove && !IsFaking(),
+                        () => UCFast.Me.CanMove && !IsFaking(),
                         () => { },
                         UCAssets.ManipulatorIcon,
                         // Impostor: right-side slots overlap the kill button; upperRowLeft is shared
@@ -301,7 +299,7 @@ namespace UnknownsCollection {
                     // Comms sabotage: keep the vanilla/TOR "signal lost" path - an admin table that
                     // works during comms would expose the manipulation.
                     bool commsActive = false;
-                    foreach (PlayerTask task in PlayerControl.LocalPlayer.myTasks.GetFastEnumerator())
+                    foreach (PlayerTask task in UCFast.Me.myTasks.GetFastEnumerator())
                         if (task.TaskType == TaskTypes.FixComms) commsActive = true;
                     if (commsActive) { drawTimer = 1f; return true; }
 
@@ -313,27 +311,27 @@ namespace UnknownsCollection {
                     if (__instance.isSab) { // recover from a previous sab state exactly like TOR does
                         __instance.isSab = false;
                         __instance.BackgroundColor.SetColor(UnityEngine.Color.green);
-                        __instance.SabotageText.gameObject.SetActive(false);
+                        __instance.SabotageText.Show(false);
                     }
 
                     // Believable lie: distribute the real number of standing players over the rooms,
                     // re-rolled every 4 s. The bucket is keyed to the effect END (set from the same
                     // RPC on every client), so all clients render the SAME fake distribution.
-                    int bodies = PlayerControl.AllPlayerControls.ToArray()
-                        .Count(p => p != null && p.Data != null && !p.Data.Disconnected && !p.Data.IsDead);
+                    int bodies = UCFast.Players
+                        .Count(p => p.Exists() && p.Info().Exists() && !p.Info().Disconnected && !p.Info().IsDead);
                     int bucket = Mathf.FloorToInt((fakeUntil - Time.time) / 4f);
                     var fake = new System.Random(fakeSeed ^ (bucket * 486187739));
                     var counts = new int[__instance.CountAreas.Length];
                     // The viewer stands where he stands: the real table counts him in his own room, a
                     // lie that showed his room as empty or full was spotted at once (audit 04.10.).
                     int selfArea = -1;
-                    var me = PlayerControl.LocalPlayer;
-                    if (__instance.showLivePlayerPosition && me != null && me.Data != null && !me.Data.IsDead) {
-                        Vector2 here = me.GetTruePosition();
+                    var me = UCFast.Me;
+                    if (__instance.showLivePlayerPosition && me.Exists() && me.Info().Exists() && !me.Info().IsDead) {
+                        Vector2 here = me.TruePos();
                         for (int i = 0; i < __instance.CountAreas.Length && selfArea < 0; i++) {
                             PlainShipRoom room = null;
-                            try { ShipStatus.Instance?.FastRooms?.TryGetValue(__instance.CountAreas[i].RoomType, out room); } catch { }
-                            if (room != null && room.roomArea != null && room.roomArea.OverlapPoint(here)) selfArea = i;
+                            try { UCFast.Ship?.FastRooms?.TryGetValue(__instance.CountAreas[i].RoomType, out room); } catch { }
+                            if (room.Exists() && room.roomArea.Exists() && room.roomArea.OverlapPoint(here)) selfArea = i;
                         }
                     }
                     if (selfArea >= 0) { counts[selfArea]++; bodies--; }
@@ -382,17 +380,17 @@ namespace UnknownsCollection {
             public static void Postfix(VitalsMinigame __instance) {
                 try {
                     if (!FakingForLocal() || !(FakeVitals?.getBool() ?? true)) return;
-                    if (__instance == null || __instance.vitals == null) return;
+                    if (__instance.Gone() || __instance.vitals == null) return;
                     foreach (var panel in __instance.vitals) {
-                        if (panel == null || !panel.IsDead) continue;
-                        if (panel.PlayerInfo == null || panel.PlayerInfo.Disconnected) continue;
+                        if (panel.Gone() || !panel.IsDead) continue;
+                        if (panel.PlayerInfo.Gone() || panel.PlayerInfo.Disconnected) continue;
                         // SetAlive resets IsDead + the cardio line, but there is NO stored "alive"
                         // background sprite (only VitalBgDead/VitalBgDiscon exist), so the red dead
                         // background stays - the panel kept LOOKING dead. Restore it from the panel
                         // prefab, whose Background still carries the alive sprite.
                         panel.SetAlive();
                         var prefab = __instance.PanelPrefab;
-                        if (prefab != null && prefab.Background != null && panel.Background != null)
+                        if (prefab.Exists() && prefab.Background.Exists() && panel.Background.Exists())
                             panel.Background.sprite = prefab.Background.sprite;
                         // vanilla re-marks the panel dead every frame (IsDead is false again), so
                         // the real state returns by itself on the frame the fake ends.
@@ -409,7 +407,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || manipulator == null || p == null || p != manipulator || __result == null) return;
+                    if (!active || manipulator.Gone() || p.Gone() || !UCFast.Same(p, manipulator) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) {

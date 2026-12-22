@@ -160,7 +160,7 @@ namespace UnknownsCollection {
             var frames = new Sprite[16];
             for (int i = 0; i < frames.Length; i++) {
                 frames[i] = GetSprite($"UnknownsCollection.Resources.anim.{baseName}_f{i:00}.png", pixelsPerUnit);
-                if (frames[i] == null) return null;
+                if (frames[i].Gone()) return null;
             }
             return frames;
         }
@@ -177,12 +177,12 @@ namespace UnknownsCollection {
         public static Sprite GetSprite(string path, float pixelsPerUnit) =>
             GetSprite(path, pixelsPerUnit, new Vector2(0.5f, 0.5f));
 
-        public static Sprite GetSprite(string path, float pixelsPerUnit, Vector2 pivot) {
+        public static Sprite GetSprite(string path, float pixelsPerUnit, UnityEngine.Vector2 pivot) {
             string key = path + "_" + pixelsPerUnit + "_" + pivot.x + "_" + pivot.y;
-            if (sprites.TryGetValue(key, out var cached) && cached != null) return cached;
+            if (sprites.TryGetValue(key, out var cached) && cached.Exists()) return cached;
             try {
                 var tex = LoadTexture(path);
-                if (tex == null) return null;
+                if (tex.Gone()) return null;
                 var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                     pivot, pixelsPerUnit);
                 sprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
@@ -255,39 +255,39 @@ namespace UnknownsCollection {
         private const float PolterSilent = 9f;
 
         public static void PlayManifest(float volume = VolStd) => Play("poltergeist_manifest", volume);
-        public static void PlayPoof(Vector2 at, float volume = 0.9f) => PlayAt("poltergeist_poof", at, volume, PolterFull, PolterSilent);
-        public static void PlayDoorSlam(Vector2 at, float volume = VolLoud) => PlayAt("poltergeist_door", at, volume, PolterFull, PolterSilent);
+        public static void PlayPoof(UnityEngine.Vector2 at, float volume = 0.9f) => PlayAt("poltergeist_poof", at, volume, PolterFull, PolterSilent);
+        public static void PlayDoorSlam(UnityEngine.Vector2 at, float volume = VolLoud) => PlayAt("poltergeist_door", at, volume, PolterFull, PolterSilent);
         public static void PlayHex(float volume = 0.7f) => Play("poltergeist_hex", volume);
         public static void PlayGhostHand(float volume = VolSoft) => Play("poltergeist_hand", volume);
 
         // Position-bound variants of the cues above (distance-gated, per design decision: manifest-start,
         // hex-cast and ghost-hand-start are audible around the ghost/target position, not just locally).
-        public static void PlayManifestAt(Vector2 at, float volume = VolStd) => PlayAt("poltergeist_manifest", at, volume, PolterFull, PolterSilent);
-        public static void PlayHexAt(Vector2 at, float volume = 0.7f) => PlayAt("poltergeist_hex", at, volume, PolterFull, PolterSilent);
-        public static void PlayGhostHandAt(Vector2 at, float volume = VolSoft) => PlayAt("poltergeist_hand", at, volume, PolterFull, PolterSilent);
+        public static void PlayManifestAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("poltergeist_manifest", at, volume, PolterFull, PolterSilent);
+        public static void PlayHexAt(UnityEngine.Vector2 at, float volume = 0.7f) => PlayAt("poltergeist_hex", at, volume, PolterFull, PolterSilent);
+        public static void PlayGhostHandAt(UnityEngine.Vector2 at, float volume = VolSoft) => PlayAt("poltergeist_hand", at, volume, PolterFull, PolterSilent);
 
         // New Poltergeist cues (hand release, hex expiring, manifest-kill reveal).
-        public static void PlayPoltergeistHandStopAt(Vector2 at, float volume = VolSoft) => PlayAt("poltergeist_handstop", at, volume, PolterFull, PolterSilent);
-        public static void PlayPoltergeistHexEndAt(Vector2 at, float volume = VolStd) => PlayAt("poltergeist_hexend", at, volume, PolterFull, PolterSilent);
-        public static void PlayPoltergeistRevealAt(Vector2 at, float volume = VolLoud) => PlayAt("poltergeist_reveal", at, volume, PolterFull, PolterSilent);
+        public static void PlayPoltergeistHandStopAt(UnityEngine.Vector2 at, float volume = VolSoft) => PlayAt("poltergeist_handstop", at, volume, PolterFull, PolterSilent);
+        public static void PlayPoltergeistHexEndAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("poltergeist_hexend", at, volume, PolterFull, PolterSilent);
+        public static void PlayPoltergeistRevealAt(UnityEngine.Vector2 at, float volume = VolLoud) => PlayAt("poltergeist_reveal", at, volume, PolterFull, PolterSilent);
 
         // ---- Sounds: role cues ----
 
-        public static void PlayZap(Vector2 at, float volume = 0.9f) => PlayAt("saboteur_zap", at, volume);
-        public static void PlayTrapSnap(Vector2 at, float volume = VolStd) => PlayAt("saboteur_trap", at, volume);
-        public static void PlayFuse(Vector2 at, float volume = VolStd) => PlayAt("maniac_fuse", at, volume);
-        public static void PlayExplosion(Vector2 at, float volume = VolLoud) => PlayAt("maniac_explosion", at, volume);
+        public static void PlayZap(UnityEngine.Vector2 at, float volume = 0.9f) => PlayAt("saboteur_zap", at, volume);
+        public static void PlayTrapSnap(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("saboteur_trap", at, volume);
+        public static void PlayFuse(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("maniac_fuse", at, volume);
+        public static void PlayExplosion(UnityEngine.Vector2 at, float volume = VolLoud) => PlayAt("maniac_explosion", at, volume);
         public static void PlayShh(float volume = VolStd) => Play("silencer_silence", volume);
-        public static void PlayCloneShimmer(Vector2 at, float volume = 0.7f) => PlayAt("illusionist_clone", at, volume);
+        public static void PlayCloneShimmer(UnityEngine.Vector2 at, float volume = 0.7f) => PlayAt("illusionist_clone", at, volume);
         public static void PlayPoisonGurgle(float volume = VolStd) => Play("poisoner_poison", volume);
-        public static void PlayScoutWhoosh(Vector2 at, float volume = 0.7f) => PlayAt("scout_whoosh", at, volume);
+        public static void PlayScoutWhoosh(UnityEngine.Vector2 at, float volume = 0.7f) => PlayAt("scout_whoosh", at, volume);
         public static void PlaySiphonerDrain(float volume = VolSoft) => Play("siphoner_drain", volume);
         public static void PlayWitnessSting(float volume = VolStd) => Play("witness_sting", volume);
         public static void PlayShadeVanish(float volume = 0.7f) => Play("shade_vanish", volume);
         public static void PlayFollowerShift(float volume = VolStd) => Play("follower_shift", volume);
         public static void PlayCopycatLearn(float volume = 0.7f) => Play("copycat_learn", volume);
 
-        public static void PlayRelicPickup(Vector2 at, float volume = 0.7f) => PlayAt("collector_pickup", at, volume);
+        public static void PlayRelicPickup(UnityEngine.Vector2 at, float volume = 0.7f) => PlayAt("collector_pickup", at, volume);
         public static void PlayCollectorWin(float volume = 0.85f) => Play("collector_win", volume);
         public static void PlayManipulatorWarp(float volume = 0.7f) => Play("manipulator_warp", volume);
 
@@ -320,18 +320,18 @@ namespace UnknownsCollection {
         public static void PlayTeslaPulse(float volume = VolSoft) => Play("tesla_pulse", volume);
         // Heard as far as the discharge flash is seen (TeslaKillFx.FlashRange 12), not across most of
         // the map on the default 4-22 curve (audit 04.10.).
-        public static void PlayTeslaDischargeAt(Vector2 at, float volume = VolLoud) => PlayAt("tesla_discharge", at, volume, 3f, 12f);
+        public static void PlayTeslaDischargeAt(UnityEngine.Vector2 at, float volume = VolLoud) => PlayAt("tesla_discharge", at, volume, 3f, 12f);
         public static void PlayTeslaSelect(float volume = VolSoft) => Play("tesla_select", volume);
 
         // ---- Sounds: Illusionist / Copycat ----
-        public static void PlayIllusionistUnravelAt(Vector2 at, float volume = VolStd) => PlayAt("illusionist_unravel", at, volume);
-        public static void PlayIllusionistDenyAt(Vector2 at, float volume = VolStd) => PlayAt("illusionist_deny", at, volume);
+        public static void PlayIllusionistUnravelAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("illusionist_unravel", at, volume);
+        public static void PlayIllusionistDenyAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("illusionist_deny", at, volume);
         public static void PlayIllusionistRecord(float volume = VolSoft) => Play("illusionist_record", volume);
         public static void PlayCopycatWard(float volume = VolStd) => Play("copycat_ward", volume);
         public static void PlayCopycatMiss(float volume = VolSoft) => Play("copycat_miss", volume);
 
         // ---- Sounds: Maniac / Poisoner / Silencer ----
-        public static void PlayManiacPassAt(Vector2 at, float volume = VolStd) => PlayAt("maniac_pass", at, volume);
+        public static void PlayManiacPassAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("maniac_pass", at, volume);
         public static void PlayManiacPlant(float volume = VolSoft) => Play("maniac_plant", volume);
         public static void PlayPoisonerAntidote(float volume = VolStd) => Play("poisoner_antidote", volume);
         public static void PlaySilencerMark(float volume = VolSoft) => Play("silencer_mark", volume);
@@ -346,7 +346,7 @@ namespace UnknownsCollection {
         public static void PlaySaboteurDefused(float volume = VolStd) => Play("saboteur_defused", volume);
 
         // ---- Sounds: Crew-side (Shade / Witness / Siphoner) ----
-        public static void PlayShadeRevealAt(Vector2 at, float volume = VolStd) => PlayAt("shade_reveal", at, volume);
+        public static void PlayShadeRevealAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("shade_reveal", at, volume);
         public static void PlayWitnessNote(float volume = VolStd) => Play("witness_note", volume);
         public static void PlaySiphonerStop(float volume = VolSoft) => Play("siphoner_stop", volume);
 
@@ -361,15 +361,15 @@ namespace UnknownsCollection {
         // The HOWL is the deliberate exception: it is the role's public risk signal, so it uses a very
         // wide falloff (full volume up to 6 units, still faintly audible at 40) - practically map-wide
         // but clearly directional/distance-graded, exactly as WEREWOLF_PLAN.md §5.2 specifies.
-        public static void PlayWerewolfTransformAt(Vector2 at, float volume = VolStd) => PlayAt("werewolf_transform", at, volume);
-        public static void PlayWerewolfRevertAt(Vector2 at, float volume = VolStd) => PlayAt("werewolf_revert", at, volume);
-        public static void PlayWerewolfHowlAt(Vector2 at, float volume = VolLoud) => PlayAt("werewolf_howl", at, volume, 6f, 40f);
+        public static void PlayWerewolfTransformAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("werewolf_transform", at, volume);
+        public static void PlayWerewolfRevertAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("werewolf_revert", at, volume);
+        public static void PlayWerewolfHowlAt(UnityEngine.Vector2 at, float volume = VolLoud) => PlayAt("werewolf_howl", at, volume, 6f, 40f);
         // Non-positional howl (WEREWOLF_PLAN.md 5.2). Used by the victory scene on the END SCREEN,
         // where there is no ship, no local player position and therefore nothing to attenuate against.
         public static void PlayWerewolfHowl(float volume = VolLoud) => Play("werewolf_howl", volume);
         public static void PlayWerewolfGrowl(float volume = VolSoft) => Play("werewolf_growl", volume);
-        public static void PlayWerewolfKillAt(Vector2 at, float volume = VolStd) => PlayAt("werewolf_kill", at, volume);
-        public static void PlayWerewolfSilverAt(Vector2 at, float volume = VolStd) => PlayAt("werewolf_silver", at, volume);
+        public static void PlayWerewolfKillAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("werewolf_kill", at, volume);
+        public static void PlayWerewolfSilverAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("werewolf_silver", at, volume);
         // Heartbeat: the alpha-charge tension cue, local to the werewolf only (it would otherwise leak
         // "a werewolf is charging" to bystanders). Loops until StopWerewolfHeartbeat().
         public static AudioSource PlayWerewolfHeartbeatLoop(float volume = VolSoft) {
@@ -394,10 +394,10 @@ namespace UnknownsCollection {
         // The three-part hunt score (intro / six loop variants / graceful-end outro) is NOT played
         // through here: it runs on the UCMusic channel (cue "pelican_hunt", priority 50) so it can
         // never layer on top of the werewolf form music or a reactor.
-        public static void PlayPelicanSwallowAt(Vector2 at, float volume = VolStd) => PlayAt("pelican_swallow", at, volume);
-        public static void PlayPelicanDigestAt(Vector2 at, float volume = VolStd) => PlayAt("pelican_digest", at, volume);
-        public static void PlayPelicanReleaseAt(Vector2 at, float volume = VolLoud) => PlayAt("pelican_release", at, volume);
-        public static void PlayPelicanCallAt(Vector2 at, float volume = VolLoud) => PlayAt("pelican_call", at, volume, 6f, 40f);
+        public static void PlayPelicanSwallowAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("pelican_swallow", at, volume);
+        public static void PlayPelicanDigestAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("pelican_digest", at, volume);
+        public static void PlayPelicanReleaseAt(UnityEngine.Vector2 at, float volume = VolLoud) => PlayAt("pelican_release", at, volume);
+        public static void PlayPelicanCallAt(UnityEngine.Vector2 at, float volume = VolLoud) => PlayAt("pelican_call", at, volume, 6f, 40f);
         public static void PlayPelicanHunt(float volume = VolStd) => Play("pelican_hunt", volume);
         // Victory fanfare on the end screen (Collector precedent: PlayCollectorWin). The same clip is
         // ALSO used as the in-round outro through UCMusic - never at the same time, because
@@ -477,14 +477,69 @@ namespace UnknownsCollection {
             }
         }
 
+        // ---- Between rounds: let go of what a whole round did not need ----
+        // Decoded music is ~6 MB per 16 s loop (19 of them), a button loop or a werewolf scene 1.3 to 4.8 MB. All of it
+        // used to stay loaded for the session once it had been needed. Now a big clip or a frame set that nobody asked
+        // for since the previous lobby is destroyed there; the next use loads it again exactly like the first one did.
+        // What the last round used stays, so nothing is loaded over and over.
+        private const int IdleClipSamples = 48000 * 2 * 5;         // only beds and long tails; short cues stay
+        private static readonly HashSet<string> usedClips = new();
+
+        [HarmonyLib.HarmonyPatch(typeof(LobbyBehaviour), nameof(LobbyBehaviour.Start))]
+        private static class LobbyFreePatch {
+            public static void Postfix() {
+                try { FreeIdleClips(); } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogWarning($"[UCAssets] freeing clips failed: {e.Message}"); }
+                try { UCButtonAnim.FreeIdle(); WerewolfFx.FreeIdle(); UCHats.FreeIdle(); }
+                catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogWarning($"[UCAssets] freeing frames failed: {e.Message}"); }
+            }
+        }
+
+        private static void FreeIdleClips() {
+            var sound = SoundManager.Instance;
+            if (sound.Gone()) return;
+            List<string> idle = null;
+            foreach (var kv in clips)
+                if (!usedClips.Contains(kv.Key) && kv.Value.Exists() && kv.Value.samples * kv.Value.channels > IdleClipSamples
+                    && !sound.SoundIsPlaying(kv.Value)) (idle ??= new List<string>()).Add(kv.Key);
+            usedClips.Clear();
+            if (idle == null) return;
+            foreach (string name in idle) {
+                sound.StopSound(clips[name]);                       // also drops the finished AudioSource kept for the clip
+                UnityEngine.Object.Destroy(clips[name]);
+                clips.Remove(name);
+            }
+        }
+
+        /// <summary>Destroys loaded sprites of this class (with their textures) and forgets them; the next GetSprite loads anew.</summary>
+        internal static void Free(Sprite[] frames) {
+            if (frames == null) return;
+            List<string> keys = null;
+            foreach (var kv in sprites)
+                foreach (var f in frames)
+                    if (ReferenceEquals(kv.Value, f)) { (keys ??= new List<string>()).Add(kv.Key); break; }
+            if (keys != null) foreach (string k in keys) sprites.Remove(k);
+            DestroyFrames(frames);
+        }
+
+        internal static void DestroyFrames(Sprite[] frames) {
+            if (frames == null) return;
+            foreach (var f in frames) {
+                if (f.Gone()) continue;
+                var tex = f.texture;
+                UnityEngine.Object.Destroy(f);
+                if (tex.Exists()) UnityEngine.Object.Destroy(tex);
+            }
+        }
+
         private static AudioClip GetClip(string name) {
-            if (clips.TryGetValue(name, out var cached) && cached != null) return cached;
+            usedClips.Add(name);
+            if (clips.TryGetValue(name, out var cached) && cached.Exists()) return cached;
             if (failedClips.Contains(name)) return null; // already known bad - don't hammer LoadRawClip again
             string res = $"UnknownsCollection.Resources.{name}.ogg";
             var clip = LoadRawClip(res, name);
             clips[name] = clip;
             // an outsourced clip that is still downloading is not "bad": it is tried again on the next call
-            if (clip == null && !UCAssetStore.Waiting(res)) failedClips.Add(name);
+            if (clip.Gone() && !UCAssetStore.Waiting(res)) failedClips.Add(name);
             return clip;
         }
 
@@ -502,7 +557,7 @@ namespace UnknownsCollection {
         }
 
         internal static AudioClip GetClipByName(string name) =>
-            name != null && externalClips.TryGetValue(name, out var ext) && ext != null ? ext : GetClip(name);
+            name != null && externalClips.TryGetValue(name, out var ext) && ext.Exists() ? ext : GetClip(name);
 
         // Ogg Vorbis (was: headerless 2-channel signed 32-bit PCM LE @ 48 kHz), decoded fully into the
         // same float[] via NVorbis (pure C#, ILRepack-merged into this assembly). Unity then loops over

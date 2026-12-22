@@ -27,7 +27,7 @@ using UnityEngine;
 namespace UnknownsCollection {
     internal static class UCPassiveNeutrals {
         private static bool Is(PlayerControl holder, PlayerControl p) =>
-            holder != null && p != null && holder.PlayerId == p.PlayerId;
+            holder.Exists() && p.Exists() && holder.PlayerId == p.PlayerId;
 
         internal static bool IsPassive(PlayerControl p) =>
             (Bug.active && Is(Bug.bug, p))
@@ -51,10 +51,10 @@ namespace UnknownsCollection {
         static class WarningFallbackPatch {
             public static void Postfix() {
                 try {
-                    if (Snitch.text == null || Snitch.targets != Snitch.Targets.Killers) return;
-                    var lp = PlayerControl.LocalPlayer;
-                    if (lp == null || lp.Data == null || lp.Data.Role == null || lp.Data.Role.IsImpostor || !IsPassive(lp)) return;
-                    if (Snitch.text.gameObject.activeSelf) Snitch.text.gameObject.SetActive(false);
+                    if (Snitch.text.Gone() || Snitch.targets != Snitch.Targets.Killers) return;
+                    var lp = UCFast.Me;
+                    if (lp.Gone() || lp.Info().Gone() || lp.Info().Role.Gone() || lp.Info().Role.IsImpostor || !IsPassive(lp)) return;
+                    if (Snitch.text.IsOn()) Snitch.text.Show(false);
                 } catch { }
             }
         }
@@ -67,15 +67,15 @@ namespace UnknownsCollection {
             [HarmonyPriority(Priority.Last)]
             public static void Postfix() {
                 try {
-                    if (herePointsField == null || Snitch.snitch == null || Snitch.targets != Snitch.Targets.Killers) return;
-                    var lp = PlayerControl.LocalPlayer;
-                    if (lp == null || lp.PlayerId != Snitch.snitch.PlayerId || lp.Data == null || lp.Data.IsDead) return;   // ghosts see everybody
+                    if (herePointsField == null || Snitch.snitch.Gone() || Snitch.targets != Snitch.Targets.Killers) return;
+                    var lp = UCFast.Me;
+                    if (lp.Gone() || lp.PlayerId != Snitch.snitch.PlayerId || lp.Info().Gone() || lp.Info().IsDead) return;   // ghosts see everybody
                     if (herePointsField.GetValue(null) is not Dictionary<byte, SpriteRenderer> points || points.Count == 0) return;
                     foreach (var kv in points) {
-                        if (kv.Value == null || !kv.Value.enabled) continue;
-                        var p = Helpers.playerById(kv.Key);
-                        if (p != null && p.Data != null && p.Data.Role != null && !p.Data.Role.IsImpostor && IsPassive(p))
-                            kv.Value.enabled = false;
+                        if (kv.Value.Gone() || !kv.Value.enabled) continue;
+                        var p = UCFast.Player(kv.Key);
+                        if (p.Exists() && p.Info().Exists() && p.Info().Role.Exists() && !p.Info().Role.IsImpostor && IsPassive(p))
+                            kv.Value.SetOn(false);
                     }
                 } catch { }
             }

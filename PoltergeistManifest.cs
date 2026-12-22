@@ -183,10 +183,10 @@ namespace UnknownsCollection {
         }
 
         private static void ApplyTemplateLook(PlayerControl ghost) {
-            var templatePlayer = Helpers.playerById(templateId);
-            if (ghost == null || templatePlayer == null || templatePlayer.Data == null) return;
-            var outfit = templatePlayer.Data.DefaultOutfit;
-            ghost.setLook(templatePlayer.Data.PlayerName, outfit.ColorId, outfit.HatId,
+            var templatePlayer = UCFast.Player(templateId);
+            if (ghost.Gone() || templatePlayer.Gone() || templatePlayer.Info().Gone()) return;
+            var outfit = templatePlayer.Info().DefaultOutfit;
+            ghost.setLook(templatePlayer.Info().PlayerName, outfit.ColorId, outfit.HatId,
                 outfit.VisorId, outfit.SkinId, outfit.PetId);
         }
 
@@ -195,7 +195,7 @@ namespace UnknownsCollection {
         // re-morphed by TOR) - which would unmask the manifest. Mirror TOR's Morphling handling.
         private static void EnforceLook() {
             var ghost = Poltergeist.poltergeist;
-            if (ghost == null) return;
+            if (ghost.Gone()) return;
             bool disguised = DisguiseActive();
             if (disguised && lookApplied) {
                 lookApplied = false;
@@ -270,11 +270,11 @@ namespace UnknownsCollection {
         // routinely. logBlockers is set on an actual click so the log names what rejected the spot.
         private static bool StandingClear(bool logBlockers = false) {
             try {
-                var me = PlayerControl.LocalPlayer;
-                if (me == null) return false;
-                var hits = Physics2D.OverlapCircleAll(me.GetTruePosition(), 0.1f, Constants.ShipAndObjectsMask);
+                var me = UCFast.Me;
+                if (me.Gone()) return false;
+                var hits = Physics2D.OverlapCircleAll(me.TruePos(), 0.1f, Constants.ShipAndObjectsMask);
                 foreach (var h in hits)
-                    if (h != null && !h.isTrigger) {
+                    if (h.Exists() && !h.isTrigger) {
                         if (logBlockers)
                             UnknownsCollectionPlugin.Logger?.LogInfo(
                                 $"[Poltergeist] manifest blocked by '{h.name}' (layer {h.gameObject.layer})");
@@ -298,11 +298,11 @@ namespace UnknownsCollection {
                     SendStart(template.PlayerId, Poltergeist.ManifestDuration?.getFloat() ?? 12f);
                 },
                 () => Poltergeist.IsLocalPoltergeist()
-                      && PlayerControl.LocalPlayer.Data != null && PlayerControl.LocalPlayer.Data.IsDead
-                      && MeetingHud.Instance == null && ExileController.Instance == null
+                      && UCFast.Me.Info().Exists() && UCFast.Me.Info().IsDead
+                      && !UCFast.InMeeting
                       && !IsManifested && !Pelican.HuntRestrictionsActive(),
                 () => Poltergeist.energy >= (Poltergeist.ManifestCost?.getFloat() ?? 60f)
-                      && CurrentTemplate() != null && StandingClear(),
+                      && CurrentTemplate().Exists() && StandingClear(),
                 () => { },
                 UCAssets.ManifestIcon,
                 TheOtherRoles.Objects.CustomButton.ButtonPositions.upperRowLeft,
@@ -312,13 +312,13 @@ namespace UnknownsCollection {
         }
 
         private static bool IsValidTemplate(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected
-            && (PlayerControl.LocalPlayer == null || p.PlayerId != PlayerControl.LocalPlayer.PlayerId);
+            p.Exists() && p.Info().Exists() && !p.Info().IsDead && !p.Info().Disconnected
+            && (UCFast.Me.Gone() || p.PlayerId != UCFast.Me.PlayerId);
 
         // The player the manifest copies: the ghost's explicit pick (K key), or - if none picked /
         // the pick died - the nearest living player as fallback (no distance cap; the ghost roams).
         private static PlayerControl CurrentTemplate() {
-            var picked = Helpers.playerById(selectedTemplateId);
+            var picked = UCFast.Player(selectedTemplateId);
             if (IsValidTemplate(picked)) return picked;
             return NearestLivingPlayer(float.MaxValue);
         }
@@ -329,7 +329,7 @@ namespace UnknownsCollection {
                 if (!Poltergeist.IsLocalPoltergeist() || IsManifested) return;
                 bool cycled = false;
                 if (Input.GetKeyDown(KeyCode.K)) {
-                    var living = PlayerControl.AllPlayerControls.ToArray()
+                    var living = UCFast.Players
                         .Where(IsValidTemplate).OrderBy(p => p.PlayerId).ToList();
                     if (living.Count > 0) {
                         int idx = living.FindIndex(p => p.PlayerId == selectedTemplateId);
@@ -343,8 +343,8 @@ namespace UnknownsCollection {
                 // frame, a quarter second of lag on a key you just pressed is very much visible.
                 if (manifestButton != null && (cycled || UCLabelThrottle.Due("poltergeist.manifest"))) {
                     var t = CurrentTemplate();
-                    manifestButton.buttonText = t != null && t.Data != null
-                        ? UCLocalization.Tr("uc.ui.poltergeist.button_manifest_as", t.Data.PlayerName)
+                    manifestButton.buttonText = t.Exists() && t.Info().Exists()
+                        ? UCLocalization.Tr("uc.ui.poltergeist.button_manifest_as", t.Info().PlayerName)
                         : UCLocalization.Tr("uc.ui.poltergeist.button_manifest");
                 }
             } catch { }
@@ -363,23 +363,23 @@ namespace UnknownsCollection {
         // within the TTL window is rejected immediately and triggers a fresh scan - it can never be
         // handed to ApplyStart() (which has no IsDead check of its own) as manifest target.
         private static PlayerControl NearestLivingPlayer(float maxDist) {
-            if (PlayerControl.LocalPlayer == null) return null;
+            if (UCFast.Me.Gone()) return null;
             if (Time.time < cachedNearestLivingPlayerExpiry && IsValidTemplate(cachedNearestLivingPlayer)) {
                 // maxDist isn't part of the cache key: this file only ever calls with float.MaxValue,
                 // so a cached pick already satisfies any maxDist requested here.
                 return cachedNearestLivingPlayer;
             }
 
-            Vector2 pos = PlayerControl.LocalPlayer.GetTruePosition();
+            Vector2 pos = UCFast.Me.TruePos();
             PlayerControl best = null;
             float bestD = maxDist;
             var all = PlayerControl.AllPlayerControls;
             if (all != null) {
                 for (int i = 0; i < all.Count; i++) {
                     var p = all[i];
-                    if (p == null || p.Data == null || p.Data.IsDead || p.Data.Disconnected) continue;
-                    if (p.PlayerId == PlayerControl.LocalPlayer.PlayerId) continue;
-                    float d = Vector2.Distance(pos, p.GetTruePosition());
+                    if (p.Gone() || p.Info().Gone() || p.Info().IsDead || p.Info().Disconnected) continue;
+                    if (p.PlayerId == UCFast.Me.PlayerId) continue;
+                    float d = Vector2.Distance(pos, p.TruePos());
                     if (d < bestD) { bestD = d; best = p; }
                 }
             }
@@ -398,8 +398,8 @@ namespace UnknownsCollection {
                 // vanilla hides it again for a dead player - so it lingered (overlapping the HAND
                 // button). Hide it whenever the ghost is NOT manifested.
                 if (Poltergeist.IsLocalPoltergeist()) {
-                    var h = HudManager.Instance;
-                    if (h != null && h.ImpostorVentButton != null && h.ImpostorVentButton.isActiveAndEnabled)
+                    var h = UCFast.Hud;
+                    if (h.Exists() && h.ImpostorVentButton.Exists() && h.ImpostorVentButton.IsUp())
                         h.ImpostorVentButton.Hide();
                 }
                 return;
@@ -412,17 +412,17 @@ namespace UnknownsCollection {
             // Pelican's hunt ends a manifestation early (the ghost pauses, User 04.10.).
             if (Time.time >= endTime || (Pelican.HuntRestrictionsActive() && Poltergeist.IsLocalPoltergeist())) {
                 if (Poltergeist.IsLocalPoltergeist()) SendEnd(0);
-                else if (AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost
-                         && (Poltergeist.poltergeist == null || Poltergeist.poltergeist.Data == null
-                             || Poltergeist.poltergeist.Data.Disconnected))
+                else if (UCFast.AmHost
+                         && (Poltergeist.poltergeist.Gone() || Poltergeist.poltergeist.Info().Gone()
+                             || Poltergeist.poltergeist.Info().Disconnected))
                     ApplyEnd(2);
                 return;
             }
 
             // Show the vent button for the manifested ghost (vanilla only shows it for vent roles).
             if (Poltergeist.IsLocalPoltergeist() && (Poltergeist.ManifestCanVent?.getBool() ?? true)) {
-                var hud = HudManager.Instance;
-                if (hud != null && hud.ImpostorVentButton != null && !hud.ImpostorVentButton.isActiveAndEnabled)
+                var hud = UCFast.Hud;
+                if (hud.Exists() && hud.ImpostorVentButton.Exists() && !hud.ImpostorVentButton.IsUp())
                     hud.ImpostorVentButton.Show();
             }
         }
@@ -447,8 +447,8 @@ namespace UnknownsCollection {
         static class AnimationPatch {
             public static void Prefix(PlayerPhysics __instance, [HarmonyArgument(0)] ref bool amDead) {
                 try {
-                    if (!IsManifested || Poltergeist.poltergeist == null || __instance == null
-                        || __instance.myPlayer == null) return;
+                    if (!IsManifested || Poltergeist.poltergeist.Gone() || __instance.Gone()
+                        || __instance.myPlayer.Gone()) return;
                     if (__instance.myPlayer.PlayerId != Poltergeist.poltergeist.PlayerId) return;
                     amDead = false;
                 } catch { }
@@ -459,7 +459,7 @@ namespace UnknownsCollection {
         static class VisibilityPatch {
             public static void Postfix(PlayerControl __instance) {
                 try {
-                    if (!IsManifested || Poltergeist.poltergeist == null || __instance == null) return;
+                    if (!IsManifested || Poltergeist.poltergeist.Gone() || __instance.Gone()) return;
                     if (__instance.PlayerId != Poltergeist.poltergeist.PlayerId) return;
                     if (!__instance.Visible) __instance.Visible = true;
                     ForceOpaque(__instance);
@@ -470,17 +470,17 @@ namespace UnknownsCollection {
         // Ghost rendering dims sprites for dead viewers; the manifest must read fully alive for everyone.
         private static void ForceOpaque(PlayerControl player) {
             try {
-                if (player == null || player.cosmetics == null) return;
+                if (player.Gone() || player.cosmetics.Gone()) return;
                 player.SetHatAndVisorAlpha(1f);
                 var body = player.cosmetics.currentBodySprite != null ? player.cosmetics.currentBodySprite.BodySprite : null;
-                if (body != null && body.color.a < 1f) {
-                    var c = body.color; c.a = 1f; body.color = c;
+                if (body.Exists() && body.Tint().a < 1f) {
+                    var c = body.Tint(); c.a = 1f; body.SetTint(c);
                 }
-                if (player.cosmetics.skin != null && player.cosmetics.skin.layer != null
-                    && player.cosmetics.skin.layer.color.a < 1f) {
-                    var c = player.cosmetics.skin.layer.color; c.a = 1f; player.cosmetics.skin.layer.color = c;
+                if (player.cosmetics.skin.Exists() && player.cosmetics.skin.layer.Exists()
+                    && player.cosmetics.skin.layer.Tint().a < 1f) {
+                    var c = player.cosmetics.skin.layer.Tint(); c.a = 1f; player.cosmetics.skin.layer.SetTint(c);
                 }
-                if (player.cosmetics.nameText != null && player.cosmetics.nameText.color.a < 1f) {
+                if (player.cosmetics.nameText.Exists() && player.cosmetics.nameText.color.a < 1f) {
                     var c = player.cosmetics.nameText.color; c.a = 1f; player.cosmetics.nameText.color = c;
                 }
             } catch { }

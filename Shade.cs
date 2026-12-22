@@ -27,7 +27,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Shade {
         // ---- Theme ----
-        public static readonly Color Color = Palette.ImpostorRed;
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed;
         private static readonly Color DustTint = new Color(0.80f, 0.80f, 0.78f); // white-grey (CrewFx.SpawnPoof)
 
         // ---- Options (IDs 1510-1512) ----
@@ -99,12 +99,11 @@ namespace UnknownsCollection {
             UCRpc.Register(RpcId, HandleModuleRpc);
         }
 
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         public static bool IsLocalShade() =>
-            shade != null && PlayerControl.LocalPlayer != null && shade.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            UCFast.IsMe(shade);
 
         private static MessageWriter BeginRpc(byte subtype) {
             MessageWriter w = UCRpc.Begin(RpcId); // shared UC channel; RpcId is the module byte
@@ -348,23 +347,23 @@ namespace UnknownsCollection {
         static class HudUpdatePatch {
             public static void Postfix() {
                 try {
-                    if (AmongUsClient.Instance == null || !AmongUsClient.Instance.AmHost) return;
-                    if (!active || shade == null) return;
+                    if (!UCFast.AmHost) return;
+                    if (!active || shade.Gone()) return;
 
                     // Reveal hidden bodies when a non-Shade player walks near
                     if (hiddenBodies.Count > 0) {
                         float findDist = FindDistance != null ? FindDistance.getFloat() : 1.5f;
-                        var toReveal = new List<byte>();
-                        foreach (var pc in PlayerControl.AllPlayerControls) {
-                            if (pc == null || !IsAlive(pc)) continue;
+                        List<byte> toReveal = null;
+                        foreach (var pc in UCFast.Players) {
+                            if (pc.Gone() || !IsAlive(pc)) continue;
                             if (pc.PlayerId == shade.PlayerId) continue;
-                            Vector2 pcPos = pc.GetTruePosition();
+                            Vector2 pcPos = pc.TruePos();
                             foreach (var kvp in hiddenBodies) {
-                                if (Vector2.Distance(pcPos, kvp.Value) <= findDist && !toReveal.Contains(kvp.Key))
-                                    toReveal.Add(kvp.Key);
+                                if (Vector2.Distance(pcPos, kvp.Value) <= findDist && (toReveal == null || !toReveal.Contains(kvp.Key)))
+                                    (toReveal ??= new List<byte>()).Add(kvp.Key);
                             }
                         }
-                        foreach (byte vid in toReveal) {
+                        if (toReveal != null) foreach (byte vid in toReveal) {
                             SendRevealBody(vid);
                             UnknownsCollectionPlugin.Logger?.LogInfo($"[Shade] Body of player {vid} revealed by proximity.");
                         }
@@ -372,7 +371,7 @@ namespace UnknownsCollection {
 
                     // Auto-report revealed bodies after 2 seconds
                     if (revealedBodies.Count > 0) {
-                        var toReport = new List<KeyValuePair<byte, byte>>();
+                        List<KeyValuePair<byte, byte>> toReport = null;
                         foreach (var kvp in revealedBodies) {
                             if (Time.time - kvp.Value >= 2f) {
                                 // Find nearest alive player to be the reporter, measured from the fixed
@@ -380,17 +379,17 @@ namespace UnknownsCollection {
                                 if (!revealedBodyPositions.TryGetValue(kvp.Key, out var pos)) continue;
                                 byte reporterId = byte.MaxValue;
                                 float closest = float.MaxValue;
-                                foreach (var pc in PlayerControl.AllPlayerControls) {
-                                    if (pc == null || !IsAlive(pc)) continue;
+                                foreach (var pc in UCFast.Players) {
+                                    if (pc.Gone() || !IsAlive(pc)) continue;
                                     if (pc.PlayerId == shade.PlayerId) continue; // the Shade never auto-reports its own kill
-                                    float d = Vector2.Distance(pc.GetTruePosition(), pos);
+                                    float d = Vector2.Distance(pc.TruePos(), pos);
                                     if (d < closest) { closest = d; reporterId = pc.PlayerId; }
                                 }
                                 if (reporterId != byte.MaxValue)
-                                    toReport.Add(new KeyValuePair<byte, byte>(kvp.Key, reporterId));
+                                    (toReport ??= new List<KeyValuePair<byte, byte>>()).Add(new KeyValuePair<byte, byte>(kvp.Key, reporterId));
                             }
                         }
-                        foreach (var r in toReport) {
+                        if (toReport != null) foreach (var r in toReport) {
                             revealedBodies.Remove(r.Key);
                             revealedBodyPositions.Remove(r.Key);
                             SendAutoReport(r.Key, r.Value);
@@ -410,7 +409,7 @@ namespace UnknownsCollection {
         // ====================================================================
         private static void TickBodyMarkers() {
             try {
-                bool show = IsLocalShade() && MeetingHud.Instance == null && ExileController.Instance == null;
+                bool show = IsLocalShade() && !UCFast.InMeeting;
                 if (!show || hiddenBodies.Count == 0) {
                     if (bodyMarkers.Count > 0) ClearBodyMarkers();
                     return;
@@ -424,21 +423,21 @@ namespace UnknownsCollection {
 
                 float now = Time.time;
                 foreach (var kvp in hiddenBodies) {
-                    if (!bodyMarkers.TryGetValue(kvp.Key, out var go) || go == null) {
+                    if (!bodyMarkers.TryGetValue(kvp.Key, out var go) || go.Gone()) {
                         go = new GameObject("ShadeBodyMarker") { layer = 11 };
                         var parts = UCFx.MakeParts(go, 5, i => UCFx.Dot);
                         bodyMarkers[kvp.Key] = go;
                         bodyMarkerParts[kvp.Key] = parts;
                     }
-                    go.transform.position = new Vector3(kvp.Value.x, kvp.Value.y, -1.2f);
+                    go.SetWorldPos(new Vector3(kvp.Value.x, kvp.Value.y, -1.2f));
                     var sparts = bodyMarkerParts[kvp.Key];
                     for (int i = 0; i < sparts.Length; i++) {
                         float a = now * (0.6f + i * 0.10f) + i * 1.4f;
                         float r = 0.20f + 0.05f * Mathf.Sin(now * 1.4f + i);
-                        sparts[i].transform.localPosition = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.6f + 0.05f, 0f);
-                        sparts[i].transform.localScale = Vector3.one * 0.10f;
+                        sparts[i].SetLocalPos(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.6f + 0.05f, 0f));
+                        sparts[i].SetLocalScale(Vector3.one * 0.10f);
                         float flicker = Mathf.Abs(Mathf.Sin(now * 3f + i * 2f));
-                        sparts[i].color = new Color(Color.r, Color.g, Color.b, 0.14f + 0.08f * flicker); // faint on purpose
+                        sparts[i].SetTint(new Color(Color.r, Color.g, Color.b, 0.14f + 0.08f * flicker)); // faint on purpose
                     }
                 }
             } catch (Exception e) {
@@ -478,7 +477,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || shade == null || p == null || p != shade || __result == null) return;
+                    if (!active || shade.Gone() || p.Gone() || !UCFast.Same(p, shade) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) {

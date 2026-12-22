@@ -106,7 +106,7 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 namespace UnknownsCollection {
     public static class Werewolf {
         // ---- Theme ----
-        public static readonly Color Color = Palette.ImpostorRed;
+        public static readonly UnityEngine.Color Color = Palette.ImpostorRed;
 
         // ---- Options (core 1551-1559) ----
         public static CustomOption SpawnRate;              // 1551 (header, rates)
@@ -322,17 +322,15 @@ namespace UnknownsCollection {
         // ====================================================================
         // Helpers
         // ====================================================================
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool InMeeting() => UCFast.InMeeting;
 
-        private static bool IsAlive(PlayerControl p) =>
-            p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
+        private static bool IsAlive(PlayerControl p) => UCFast.IsAlive(p);
 
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
 
         public static bool IsLocalWerewolf() =>
-            werewolf != null && PlayerControl.LocalPlayer != null
-            && werewolf.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            UCFast.IsMe(werewolf);
 
         private static float ChargeTimeValue() => ChargeTime != null ? ChargeTime.getFloat() : 8f;
         private static float FormDurationValue() => FormDuration != null ? FormDuration.getFloat() : 12f;
@@ -407,7 +405,7 @@ namespace UnknownsCollection {
         private static bool LightsSabotageActive() {
             try {
                 var ship = MapUtilities.CachedShipStatus;
-                if (ship == null || ship.Systems == null) return false;
+                if (ship.Gone() || ship.Systems == null) return false;
                 if (!ship.Systems.TryGetValue(SystemTypes.Electrical, out ISystemType sys) || sys == null) return false;
                 var sw = sys.TryCast<SwitchSystem>();
                 return sw != null && sw.IsActive;
@@ -423,14 +421,14 @@ namespace UnknownsCollection {
         public static bool IsLastImpostor() {
             try {
                 int imps = 0;
-                foreach (var p in PlayerControl.AllPlayerControls) {
-                    if (!IsAlive(p) || p.Data.Role == null) continue;
-                    if (p.Data.Role.IsImpostor) imps++;
+                foreach (var p in UCFast.Players) {
+                    if (!IsAlive(p) || p.Info().Role.Gone()) continue;
+                    if (p.Info().Role.IsImpostor) imps++;
                 }
                 if (SpyCountsAsImpostor != null && SpyCountsAsImpostor.getBool()
-                    && Spy.spy != null && IsAlive(Spy.spy)) imps++;
-                return imps <= 1 && werewolf != null && IsAlive(werewolf) && werewolf.Data.Role != null
-                       && werewolf.Data.Role.IsImpostor;
+                    && Spy.spy.Exists() && IsAlive(Spy.spy)) imps++;
+                return imps <= 1 && werewolf.Exists() && IsAlive(werewolf) && werewolf.Info().Role.Exists()
+                       && werewolf.Info().Role.IsImpostor;
             } catch {
                 // Fail CLOSED, like LightsSabotageActive() above: this probe gates CanTransformNow() (and
                 // Hunter's own trigger), so a throw must not hand out a transform the option would forbid.
@@ -760,7 +758,7 @@ namespace UnknownsCollection {
 
         private static void StopHeartbeat() {
             try {
-                if (heartbeatSource != null) UCAssets.StopWerewolfHeartbeat();
+                if (heartbeatSource.Exists()) UCAssets.StopWerewolfHeartbeat();
             } catch { }
             heartbeatSource = null;
             nextHeartbeatTry = 0f;
@@ -910,8 +908,8 @@ namespace UnknownsCollection {
                             else if (CanTransformNow()) SendSetForm(true, FormDurationValue());
                         },
                         () => active && IsLocalWerewolf()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead,
-                        () => PlayerControl.LocalPlayer.CanMove && !InMeeting()
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead,
+                        () => UCFast.Me.CanMove && !InMeeting()
                               && (wolfForm || CanTransformNow()),
                         () => { },
                         sprite,
@@ -927,9 +925,9 @@ namespace UnknownsCollection {
                     howlButton = new TheOtherRoles.Objects.CustomButton(
                         () => { if (CanHowlNow()) SendSetHowl(true, HowlSeconds()); },
                         () => HowlOn() && active && IsLocalWerewolf()
-                              && PlayerControl.LocalPlayer.Data != null && !PlayerControl.LocalPlayer.Data.IsDead
+                              && UCFast.Me.Info().Exists() && !UCFast.Me.Info().IsDead
                               && !wolfForm,
-                        () => PlayerControl.LocalPlayer.CanMove && !InMeeting() && CanHowlNow(),
+                        () => UCFast.Me.CanMove && !InMeeting() && CanHowlNow(),
                         () => { },
                         UCAssets.WerewolfHowlIcon ?? sprite,
                         TheOtherRoles.Objects.CustomButton.ButtonPositions.lowerRowLeft,
@@ -967,13 +965,13 @@ namespace UnknownsCollection {
                     // werewolf (role reassigned, withdrawn, died) would never reach the stop call and
                     // the loop would pound on for the rest of the session. A single frame gate that
                     // repeats the full audibility condition cannot be bypassed by any exit path.
-                    if (heartbeatSource != null) {
-                        bool audible = active && werewolf != null && IsLocalWerewolf() && IsAlive(werewolf)
+                    if (heartbeatSource.Exists()) {
+                        bool audible = active && werewolf.Exists() && IsLocalWerewolf() && IsAlive(werewolf)
                                        && !InMeeting() && !wolfForm && !howlNight && chargeLeft > 0f && LightsSabotageActive();
                         if (!audible) StopHeartbeat();
                     }
 
-                    if (!active || werewolf == null) return;
+                    if (!active || werewolf.Gone()) return;
 
                     // 1. Safety net: the beast dies/leaves -> the form dies with it (the murder/exile
                     //    postfixes below do this too; this catches every remaining path).
@@ -1029,9 +1027,9 @@ namespace UnknownsCollection {
             if (!wolfForm && !howlNight) {
                 if (lightsOut && chargeLeft > 0f) {
                     chargeLeft = Mathf.Max(0f, chargeLeft - Time.deltaTime);
-                    if (heartbeatSource == null && chargeLeft > 0f && Time.time >= nextHeartbeatTry) {
+                    if (heartbeatSource.Gone() && chargeLeft > 0f && Time.time >= nextHeartbeatTry) {
                         heartbeatSource = UCAssets.PlayWerewolfHeartbeatLoop();
-                        if (heartbeatSource == null) nextHeartbeatTry = Time.time + 1f; // failed - stop hammering the asset load every frame
+                        if (heartbeatSource.Gone()) nextHeartbeatTry = Time.time + 1f; // failed - stop hammering the asset load every frame
                     }
                 } else if (!lightsOut) {
                     StopHeartbeat();
@@ -1076,13 +1074,13 @@ namespace UnknownsCollection {
         static class SpeedOwnerPatch {
             public static void Postfix(PlayerPhysics __instance) {
                 try {
-                    if (!active || werewolf == null) return;
-                    if (!__instance.AmOwner || __instance.myPlayer == null || __instance.myPlayer.Data == null) return;
+                    if (!active || werewolf.Gone()) return;
+                    if (!__instance.Mine() || __instance.myPlayer.Gone() || __instance.myPlayer.Info().Gone()) return;
                     if (__instance.myPlayer.PlayerId != werewolf.PlayerId) return;
                     float m = SpeedMultNow();
                     if (Mathf.Abs(m - 1f) < 0.0001f) return;
-                    if (__instance.myPlayer.Data.IsDead || !__instance.myPlayer.CanMove) return;
-                    __instance.body.velocity *= m;
+                    if (__instance.myPlayer.Info().IsDead || !__instance.myPlayer.CanMove) return;
+                    __instance.body.ScaleVelocity(m);
                 } catch { }
             }
         }
@@ -1092,13 +1090,13 @@ namespace UnknownsCollection {
         static class SpeedRemotePatch {
             public static void Postfix(CustomNetworkTransform __instance) {
                 try {
-                    if (!active || werewolf == null) return;
-                    if (__instance.AmOwner || __instance.myPlayer == null || __instance.myPlayer.Data == null) return;
+                    if (!active || werewolf.Gone()) return;
+                    if (__instance.Mine() || __instance.myPlayer.Gone() || __instance.myPlayer.Info().Gone()) return;
                     if (__instance.myPlayer.PlayerId != werewolf.PlayerId) return;
                     float m = SpeedMultNow();
                     if (Mathf.Abs(m - 1f) < 0.0001f) return;
-                    if (__instance.myPlayer.Data.IsDead) return;
-                    __instance.body.velocity *= m;
+                    if (__instance.myPlayer.Info().IsDead) return;
+                    __instance.body.ScaleVelocity(m);
                 } catch { }
             }
         }
@@ -1108,7 +1106,7 @@ namespace UnknownsCollection {
             // Icon: the flipbook driver (UCButtonAnim) matches by sprite instance id, so setting the
             // STATIC icon here selects which of the two animations plays - the two cooperate.
             var icon = wolfForm ? UCAssets.WerewolfRevertIcon : UCAssets.WerewolfTransformIcon;
-            if (icon != null && transformButton.Sprite != icon
+            if (icon.Exists() && !UCFast.Same(transformButton.Sprite, icon)
                 && !IsFrameOf(transformButton.Sprite, wolfForm)) transformButton.Sprite = icon;
             // CustomButton re-applies buttonText every Update (Objects/CustomButton.cs:236), so the
             // label can simply be swapped here instead of rebuilding the button - and for the same
@@ -1164,9 +1162,10 @@ namespace UnknownsCollection {
         // far too much for a check that runs every frame).
         private static Sprite[] transformFrames, revertFrames;
         private static bool frameSetsResolved;
+        internal static void ForgetButtonFrames() { transformFrames = revertFrames = null; frameSetsResolved = false; }
 
         private static bool IsFrameOf(Sprite current, bool revert) {
-            if (current == null) return false;
+            if (current.Gone()) return false;
             if (!frameSetsResolved) {
                 transformFrames = UCAssets.GetFrames("werewolf_transform", 115f);
                 revertFrames = UCAssets.GetFrames("werewolf_revert", 115f);
@@ -1175,7 +1174,7 @@ namespace UnknownsCollection {
             }
             var frames = revert ? revertFrames : transformFrames;
             if (frames == null) return false;
-            for (int i = 0; i < frames.Length; i++) if (frames[i] == current) return true;
+            for (int i = 0; i < frames.Length; i++) if (UCFast.Same(frames[i], current)) return true;
             return false;
         }
 
@@ -1284,8 +1283,8 @@ namespace UnknownsCollection {
         private static bool coneWarned;
 
         private static bool IsLocalLighter() {
-            var me = PlayerControl.LocalPlayer;
-            return me != null && Lighter.lighter != null && Lighter.lighter.PlayerId == me.PlayerId;
+            var me = UCFast.Me;
+            return me.Exists() && Lighter.lighter.Exists() && Lighter.lighter.PlayerId == me.PlayerId;
         }
 
         // Who walks the dark with a torch: everybody EXCEPT the wolf (he owns the dark with full
@@ -1294,11 +1293,11 @@ namespace UnknownsCollection {
         private static bool LocalWantsCone() {
             try {
                 if (!WolfDarkActive()) return false;
-                var me = PlayerControl.LocalPlayer;
-                if (me == null || me.Data == null || me.Data.IsDead || me.Data.Disconnected) return false;
-                if (werewolf != null && me.PlayerId == werewolf.PlayerId) return false;
+                var me = UCFast.Me;
+                if (me.Gone() || me.Info().Gone() || me.Info().IsDead || me.Info().Disconnected) return false;
+                if (werewolf.Exists() && me.PlayerId == werewolf.PlayerId) return false;
                 if (IsLocalLighter()) return false;
-                if (me.Data.Role != null && me.Data.Role.IsImpostor) return false;   // see ApplyNightOverride
+                if (me.Info().Role.Exists() && me.Info().Role.IsImpostor) return false;   // see ApplyNightOverride
                 return true;
             } catch {
                 return false;
@@ -1317,7 +1316,7 @@ namespace UnknownsCollection {
         static class FlashlightEnabledPatch {
             public static void Postfix(PlayerControl __instance, ref bool __result) {
                 try {
-                    if (__instance == null || !__instance.AmOwner) return;
+                    if (__instance == null || !__instance.Mine()) return;
                     if (LocalWantsCone()) __result = true;
                 } catch { }
             }
@@ -1327,7 +1326,7 @@ namespace UnknownsCollection {
         static class AdjustLightingPatch {
             public static void Postfix(PlayerControl __instance) {
                 try {
-                    if (__instance == null || !__instance.AmOwner) return;
+                    if (__instance == null || !__instance.Mine()) return;
                     bool want = LocalWantsCone();
                     if (!want && !coneIsOurs) return;   // nothing of ours to set, nothing to undo
                     if (__instance.lightSource == null || __instance.TargetFlashlight == null) return;
@@ -1350,8 +1349,8 @@ namespace UnknownsCollection {
         private static void TickCone() {
             if (LocalWantsCone() == coneIsOurs) return;
             try {
-                var me = PlayerControl.LocalPlayer;
-                if (me != null) me.AdjustLighting();   // the postfix above does the actual work
+                var me = UCFast.Me;
+                if (me.Exists()) me.AdjustLighting();   // the postfix above does the actual work
             } catch { }
         }
 
@@ -1585,12 +1584,13 @@ namespace UnknownsCollection {
         private static byte silverWaitSource, silverWaitAnim;
 
         private static void SilverWaitTick() {
+            if (silverWaitSince < 0f) return;
             // the wolf's own client waits longer: a death there sends his ghost role to everybody
-            var me = PlayerControl.LocalPlayer;
-            float wait = me != null && werewolf != null && me.PlayerId == werewolf.PlayerId ? SilverVerdictWait * 2.5f : SilverVerdictWait;
-            if (silverWaitSince < 0f || Time.time - silverWaitSince < wait) return;
+            var me = UCFast.Me;
+            float wait = me.Exists() && werewolf.Exists() && me.PlayerId == werewolf.PlayerId ? SilverVerdictWait * 2.5f : SilverVerdictWait;
+            if (Time.time - silverWaitSince < wait) return;
             silverWaitSince = -1f;
-            if (!active || werewolf == null || werewolf.Data == null || werewolf.Data.IsDead) return;
+            if (!active || werewolf.Gone() || werewolf.Info().Gone() || werewolf.Info().IsDead) return;
             UnknownsCollectionPlugin.Logger?.LogWarning(
                 $"[Werewolf] no silver verdict from the host within {wait:F0} s - applying TOR's default kill.");
             ApplySilverVerdict(silverWaitSource, true, silverWaitAnim);
@@ -1749,7 +1749,7 @@ namespace UnknownsCollection {
         private static bool cuffSeen;
 
         private static void HandcuffTick() {
-            if (!active || werewolf == null || !IsLocalWerewolf()) return;
+            if (!active || werewolf.Gone() || !IsLocalWerewolf()) return;
             bool cuffed = Deputy.handcuffedPlayers != null && Deputy.handcuffedPlayers.Contains(werewolf.PlayerId);
             if (!cuffed) { cuffSeen = false; return; }
             if (cuffSeen) return;
@@ -1783,7 +1783,7 @@ namespace UnknownsCollection {
         static class RoleInfoPatch {
             public static void Postfix(PlayerControl p, ref List<RoleInfo> __result) {
                 try {
-                    if (!active || werewolf == null || p == null || p != werewolf || __result == null) return;
+                    if (!active || werewolf.Gone() || p.Gone() || !UCFast.Same(p, werewolf) || __result == null) return;
                     bool replaced = false;
                     for (int i = 0; i < __result.Count; i++) {
                         if (__result[i] != null && __result[i].roleId == RoleId.Impostor) {

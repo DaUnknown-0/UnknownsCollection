@@ -72,20 +72,20 @@ namespace UnknownsCollection {
         private const float ChannelFadeDuration = 0.3f;
         private static float channelFadeStart = -1f; // -1 = not fading
 
-        public static void SpawnDoorBurst(Vector2 at) => Spawn(0, at, 1.1f, 18, null);
+        public static void SpawnDoorBurst(UnityEngine.Vector2 at) => Spawn(0, at, 1.1f, 18, null);
         public static void SpawnHexBurst(PlayerControl target) {
             if (target != null) Spawn(1, target.GetTruePosition(), 1.2f, 14, target);
         }
-        public static void SpawnPoof(Vector2 at) => Spawn(2, at, 0.95f, 20, null);
+        public static void SpawnPoof(UnityEngine.Vector2 at) => Spawn(2, at, 0.95f, 20, null);
         // Manifest kill-reveal: sharper, punchier outward burst than the ordinary Poof (see Animate case 3).
-        public static void SpawnManifestReveal(Vector2 at) => Spawn(3, at, 0.85f, 24, null);
+        public static void SpawnManifestReveal(UnityEngine.Vector2 at) => Spawn(3, at, 0.85f, 24, null);
         // Quick mode-tinted dissolve when a hex expires on its own (see Animate case 4).
-        public static void SpawnHexEndBurst(Vector2 at, int hexMode) => Spawn(4, at, 0.5f, 10, null, hexMode);
+        public static void SpawnHexEndBurst(UnityEngine.Vector2 at, int hexMode) => Spawn(4, at, 0.5f, 10, null, hexMode);
 
         // Turning OFF while the channel was on starts a short fade-out instead of an instant cut
         // (TickChannel below keeps rendering, ring alpha ramping to 0 over ChannelFadeDuration, at the
         // LAST known channel position - so `at` is only meaningful while turning it ON).
-        public static void SetChannel(Vector2 at, bool on) {
+        public static void SetChannel(UnityEngine.Vector2 at, bool on) {
             if (on) {
                 channelPos = at;
                 channelOn = true;
@@ -101,8 +101,8 @@ namespace UnknownsCollection {
                 float now = Time.time;
                 for (int i = effects.Count - 1; i >= 0; i--) {
                     var e = effects[i];
-                    if (e.go == null || now - e.start >= e.life) {
-                        if (e.go != null) UnityEngine.Object.Destroy(e.go);
+                    if (e.go.Gone() || now - e.start >= e.life) {
+                        if (e.go.Exists()) UnityEngine.Object.Destroy(e.go);
                         effects.RemoveAt(i);
                         continue;
                     }
@@ -120,7 +120,7 @@ namespace UnknownsCollection {
         public static void Clear() {
             foreach (var e in effects) if (e.go != null) UnityEngine.Object.Destroy(e.go);
             effects.Clear();
-            if (auraGo != null) { UnityEngine.Object.Destroy(auraGo); auraGo = null; auraParts = null; }
+            if (auraGo.Exists()) { UnityEngine.Object.Destroy(auraGo); auraGo = null; auraParts = null; }
             if (channelGo != null) { UnityEngine.Object.Destroy(channelGo); channelGo = null; channelParts = null; }
             channelOn = false;
             channelFadeStart = -1f;
@@ -170,12 +170,12 @@ namespace UnknownsCollection {
         }
 
         private static void Animate(Effect e, float t) {
-            if (e.follow != null && e.follow.gameObject != null)
-                e.go.transform.position = new Vector3(e.follow.GetTruePosition().x, e.follow.GetTruePosition().y, -1.5f);
+            if (e.follow.Exists() && e.follow.gameObject.Exists())
+                e.go.SetWorldPos(new Vector3(e.follow.TruePos().x, e.follow.TruePos().y, -1.5f));
 
             for (int i = 0; i < e.parts.Length; i++) {
                 var sr = e.parts[i];
-                if (sr == null) continue;
+                if (sr.Gone()) continue;
                 float u = Hash(e.seed + i);          // stable per-particle random 0..1
                 float v = Hash(e.seed + i * 7 + 3);
                 float ang = u * Mathf.PI * 2f;
@@ -186,17 +186,17 @@ namespace UnknownsCollection {
                         if (isStreak) {
                             float flash = Mathf.Clamp01(1f - Mathf.Abs(t - 0.25f) * 6f);
                             float r = 0.25f + t * 1.1f;
-                            sr.transform.localPosition = Rot(ang, r);
+                            sr.SetLocalPos(Rot(ang, r));
                             sr.transform.localRotation = Quaternion.Euler(0, 0, ang * Mathf.Rad2Deg);
-                            sr.transform.localScale = new Vector3(0.65f, 0.10f, 1f);
-                            sr.color = Tint(Cyan, flash * 0.9f);
+                            sr.SetLocalScale(new Vector3(0.65f, 0.10f, 1f));
+                            sr.SetTint(Tint(Cyan, flash * 0.9f));
                         } else {
                             float ease = 1f - (1f - t) * (1f - t);   // ease-out toward the door
                             float r = Mathf.Lerp(1.4f * (0.5f + v), 0.08f, ease);
                             float swirl = ang + t * (2.5f + v * 2f);
-                            sr.transform.localPosition = Rot(swirl, r);
-                            sr.transform.localScale = Vector3.one * (0.24f + 0.12f * v) * (1f - t * 0.5f);
-                            sr.color = Tint(Color.Lerp(Violet, Cyan, v), (1f - t) * (0.55f + 0.45f * Flicker(i, 11f)));
+                            sr.SetLocalPos(Rot(swirl, r));
+                            sr.SetLocalScale(Vector3.one * (0.24f + 0.12f * v) * (1f - t * 0.5f));
+                            sr.SetTint(Tint(Color.Lerp(Violet, Cyan, v), (1f - t) * (0.55f + 0.45f * Flicker(i, 11f))));
                         }
                         break;
                     }
@@ -204,11 +204,11 @@ namespace UnknownsCollection {
                         float rise = t * (0.9f + 0.5f * v);
                         float r = 0.45f * (1f - t * 0.35f);
                         float swirl = ang + t * (5f + v * 3f);
-                        sr.transform.localPosition = new Vector3(Mathf.Cos(swirl) * r, rise - 0.3f + Mathf.Sin(swirl) * r * 0.35f, 0f);
-                        sr.transform.localScale = Vector3.one * (0.16f + 0.10f * v) * (1f - t * t);
-                        sr.color = Tint(Color.Lerp(Cyan, White, u), (1f - t) * (0.6f + 0.4f * Flicker(i, 14f)));
+                        sr.SetLocalPos(new Vector3(Mathf.Cos(swirl) * r, rise - 0.3f + Mathf.Sin(swirl) * r * 0.35f, 0f));
+                        sr.SetLocalScale(Vector3.one * (0.16f + 0.10f * v) * (1f - t * t));
+                        sr.SetTint(Tint(Color.Lerp(Cyan, White, u), (1f - t) * (0.6f + 0.4f * Flicker(i, 14f))));
                         if (i % 3 == 0) { // streaks act as tiny star twinkles here
-                            sr.transform.localScale = new Vector3(0.30f * (1f - t), 0.07f, 1f);
+                            sr.SetLocalScale(new Vector3(0.30f * (1f - t), 0.07f, 1f));
                             sr.transform.localRotation = Quaternion.Euler(0, 0, u * 360f + t * 90f);
                         }
                         break;
@@ -218,16 +218,16 @@ namespace UnknownsCollection {
                         float ease = 1f - (1f - t) * (1f - t);
                         if (isStreak) {
                             float r = 0.05f + ease * 1.35f;
-                            sr.transform.localPosition = Rot(ang, r);
+                            sr.SetLocalPos(Rot(ang, r));
                             sr.transform.localRotation = Quaternion.Euler(0, 0, ang * Mathf.Rad2Deg);
-                            sr.transform.localScale = new Vector3(0.55f * (1f - t * 0.4f), 0.09f, 1f);
-                            sr.color = Tint(White, (1f - t) * 0.95f);
+                            sr.SetLocalScale(new Vector3(0.55f * (1f - t * 0.4f), 0.09f, 1f));
+                            sr.SetTint(Tint(White, (1f - t) * 0.95f));
                         } else {
                             float r = 0.05f + ease * (0.85f + 0.4f * v);
-                            sr.transform.localPosition = Rot(ang + v * 0.5f, r);
+                            sr.SetLocalPos(Rot(ang + v * 0.5f, r));
                             float coreFlash = Mathf.Clamp01(1f - t * 5f);
-                            sr.transform.localScale = Vector3.one * (0.20f + 0.14f * v) * (1f - t * 0.3f);
-                            sr.color = Tint(Color.Lerp(Violet, White, coreFlash), (1f - t) * (0.7f + 0.3f * Flicker(i, 16f)));
+                            sr.SetLocalScale(Vector3.one * (0.20f + 0.14f * v) * (1f - t * 0.3f));
+                            sr.SetTint(Tint(Color.Lerp(Violet, White, coreFlash), (1f - t) * (0.7f + 0.3f * Flicker(i, 16f))));
                         }
                         break;
                     }
@@ -235,14 +235,14 @@ namespace UnknownsCollection {
                         Color tint = HexModeColor(e.extra);
                         bool isStreak = i % 3 == 0;
                         float r = 0.08f + t * (0.42f + 0.22f * v);
-                        sr.transform.localPosition = Rot(ang, r);
+                        sr.SetLocalPos(Rot(ang, r));
                         if (isStreak) {
                             sr.transform.localRotation = Quaternion.Euler(0, 0, ang * Mathf.Rad2Deg);
-                            sr.transform.localScale = new Vector3(0.28f * (1f - t), 0.06f, 1f);
+                            sr.SetLocalScale(new Vector3(0.28f * (1f - t), 0.06f, 1f));
                         } else {
-                            sr.transform.localScale = Vector3.one * (0.16f + 0.08f * v) * (1f - t * 0.5f);
+                            sr.SetLocalScale(Vector3.one * (0.16f + 0.08f * v) * (1f - t * 0.5f));
                         }
-                        sr.color = Tint(Color.Lerp(tint, White, 0.3f), (1f - t) * (0.75f + 0.25f * Flicker(i, 12f)));
+                        sr.SetTint(Tint(Color.Lerp(tint, White, 0.3f), (1f - t) * (0.75f + 0.25f * Flicker(i, 12f))));
                         break;
                     }
                     default: { // Poof: puff expands, drifts up, dissolves
@@ -250,10 +250,10 @@ namespace UnknownsCollection {
                         float r = 0.15f + ease * (0.7f + 0.5f * v);
                         var pos = Rot(ang, r);
                         pos.y += ease * 0.55f;                        // buoyant drift
-                        sr.transform.localPosition = pos;
-                        sr.transform.localScale = Vector3.one * (0.30f + 0.22f * v) * (0.6f + t * 0.8f);
-                        sr.color = Tint(Color.Lerp(White, Cyan, v * 0.5f), (1f - ease) * 0.85f);
-                        if (i % 3 == 0) sr.color = Tint(White, Mathf.Clamp01(1f - t * 4f)); // brief core flash
+                        sr.SetLocalPos(pos);
+                        sr.SetLocalScale(Vector3.one * (0.30f + 0.22f * v) * (0.6f + t * 0.8f));
+                        sr.SetTint(Tint(Color.Lerp(White, Cyan, v * 0.5f), (1f - ease) * 0.85f));
+                        if (i % 3 == 0) sr.SetTint(Tint(White, Mathf.Clamp01(1f - t * 4f))); // brief core flash
                         break;
                     }
                 }
@@ -264,15 +264,15 @@ namespace UnknownsCollection {
 
         private static void TickAura() {
             bool show = Poltergeist.IsLocalPoltergeist()
-                        && PlayerControl.LocalPlayer != null
-                        && PlayerControl.LocalPlayer.Data != null
-                        && PlayerControl.LocalPlayer.Data.IsDead
-                        && MeetingHud.Instance == null;
+                        && UCFast.Me.Exists()
+                        && UCFast.Me.Info().Exists()
+                        && UCFast.Me.Info().IsDead
+                        && !UCFast.MeetingUp;
             if (!show) {
-                if (auraGo != null) auraGo.SetActive(false);
+                if (auraGo.Exists()) auraGo.Show(false);
                 return;
             }
-            if (auraGo == null) {
+            if (auraGo.Gone()) {
                 auraGo = new GameObject("PoltergeistAura") { layer = 11 };
                 auraParts = new SpriteRenderer[7];
                 for (int i = 0; i < auraParts.Length; i++) {
@@ -283,16 +283,16 @@ namespace UnknownsCollection {
                     auraParts[i] = sr;
                 }
             }
-            auraGo.SetActive(true);
-            var p = PlayerControl.LocalPlayer.GetTruePosition();
-            auraGo.transform.position = new Vector3(p.x, p.y, -1.2f);
+            auraGo.Show(true);
+            var p = UCFast.Me.TruePos();
+            auraGo.SetWorldPos(new Vector3(p.x, p.y, -1.2f));
             float now = Time.time;
             for (int i = 0; i < auraParts.Length; i++) {
                 float a = now * (0.8f + i * 0.13f) + i * 0.9f;
                 float r = 0.42f + 0.10f * Mathf.Sin(now * 1.7f + i * 2.1f);
-                auraParts[i].transform.localPosition = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.75f + 0.05f, 0f);
-                auraParts[i].transform.localScale = Vector3.one * (0.14f + 0.05f * Mathf.Sin(now * 2.3f + i));
-                auraParts[i].color = Tint(Violet, 0.22f + 0.10f * Flicker(i, 5f));
+                auraParts[i].SetLocalPos(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.75f + 0.05f, 0f));
+                auraParts[i].SetLocalScale(Vector3.one * (0.14f + 0.05f * Mathf.Sin(now * 2.3f + i)));
+                auraParts[i].SetTint(Tint(Violet, 0.22f + 0.10f * Flicker(i, 5f)));
             }
         }
 
@@ -301,10 +301,10 @@ namespace UnknownsCollection {
         private static void TickChannel() {
             bool fading = channelFadeStart >= 0f;
             if (!channelOn && !fading) {
-                if (channelGo != null) channelGo.SetActive(false);
+                if (channelGo.Exists()) channelGo.Show(false);
                 return;
             }
-            if (channelGo == null) {
+            if (channelGo.Gone()) {
                 channelGo = new GameObject("PoltergeistChannel") { layer = 11 };
                 channelParts = new SpriteRenderer[9];
                 for (int i = 0; i < channelParts.Length; i++) {
@@ -315,8 +315,8 @@ namespace UnknownsCollection {
                     channelParts[i] = sr;
                 }
             }
-            channelGo.SetActive(true);
-            channelGo.transform.position = new Vector3(channelPos.x, channelPos.y, -1.5f);
+            channelGo.Show(true);
+            channelGo.SetWorldPos(new Vector3(channelPos.x, channelPos.y, -1.5f));
             float now = Time.time;
 
             // Released: ramp the ring's alpha down to 0 over ChannelFadeDuration instead of an instant
@@ -326,7 +326,7 @@ namespace UnknownsCollection {
                 float ft = (now - channelFadeStart) / ChannelFadeDuration;
                 if (ft >= 1f) {
                     channelFadeStart = -1f;
-                    channelGo.SetActive(false);
+                    channelGo.Show(false);
                     return;
                 }
                 fadeMul = 1f - ft;
@@ -336,9 +336,9 @@ namespace UnknownsCollection {
             for (int i = 0; i < channelParts.Length; i++) {
                 float a = now * 2.2f + i * Mathf.PI * 2f / channelParts.Length;
                 float r = 0.34f * pulse;
-                channelParts[i].transform.localPosition = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f);
-                channelParts[i].transform.localScale = Vector3.one * 0.16f;
-                channelParts[i].color = Tint(Cyan, (0.55f + 0.30f * Flicker(i, 9f)) * fadeMul);
+                channelParts[i].SetLocalPos(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f));
+                channelParts[i].SetLocalScale(Vector3.one * 0.16f);
+                channelParts[i].SetTint(Tint(Cyan, (0.55f + 0.30f * Flicker(i, 9f)) * fadeMul));
             }
         }
 
@@ -364,7 +364,7 @@ namespace UnknownsCollection {
                     if (!Poltergeist.hexes.ContainsKey(id)) (stale ??= new List<byte>()).Add(id);
                 if (stale != null) {
                     foreach (var id in stale) {
-                        if (hexIndicatorGo[id] != null) UnityEngine.Object.Destroy(hexIndicatorGo[id]);
+                        if (hexIndicatorGo[id].Exists()) UnityEngine.Object.Destroy(hexIndicatorGo[id]);
                         hexIndicatorGo.Remove(id);
                         hexIndicatorParts.Remove(id);
                     }
@@ -372,46 +372,46 @@ namespace UnknownsCollection {
             }
             if (Poltergeist.hexes.Count == 0) return;
 
-            var local = PlayerControl.LocalPlayer;
-            bool localDead = local != null && local.Data != null && local.Data.IsDead;
+            var local = UCFast.Me;
+            bool localDead = local.Exists() && local.Info().Exists() && local.Info().IsDead;
             bool isGhost = Poltergeist.IsLocalPoltergeist();
             float now = Time.time;
 
             foreach (var kv in Poltergeist.hexes) {
                 byte targetId = kv.Key;
-                var target = Helpers.playerById(targetId);
-                bool canSee = isGhost || localDead || (local != null && local.PlayerId == targetId);
-                bool valid = canSee && target != null && target.Data != null && !target.Data.IsDead;
+                var target = UCFast.Player(targetId);
+                bool canSee = isGhost || localDead || (local.Exists() && local.PlayerId == targetId);
+                bool valid = canSee && target.Exists() && target.Info().Exists() && !target.Info().IsDead;
 
-                if (!hexIndicatorGo.TryGetValue(targetId, out var go) || go == null) {
+                if (!hexIndicatorGo.TryGetValue(targetId, out var go) || go.Gone()) {
                     if (!valid) continue; // never seen by us and not visible right now - nothing to build
-                    go = UCFx.NewFxRoot("PoltergeistHexIndicator", target.GetTruePosition(), -1.3f);
+                    go = UCFx.NewFxRoot("PoltergeistHexIndicator", target.TruePos(), -1.3f);
                     var parts = UCFx.MakeParts(go, 4, i => i == 0 ? UCFx.Ring : UCFx.Dot);
                     hexIndicatorGo[targetId] = go;
                     hexIndicatorParts[targetId] = parts;
                 }
 
-                if (!valid) { go.SetActive(false); continue; }
+                if (!valid) { go.Show(false); continue; }
 
-                go.SetActive(true);
-                var pos = target.GetTruePosition();
-                go.transform.position = new Vector3(pos.x, pos.y, -1.3f);
+                go.Show(true);
+                var pos = target.TruePos();
+                go.SetWorldPos(new Vector3(pos.x, pos.y, -1.3f));
                 Color tint = HexModeColor(kv.Value.mode);
                 var parts2 = hexIndicatorParts[targetId];
 
                 // Central pulsing halo.
                 float pulse = 0.85f + 0.15f * Mathf.Sin(now * 2.4f);
-                parts2[0].transform.localPosition = Vector3.zero;
-                parts2[0].transform.localScale = Vector3.one * 0.62f * pulse;
-                parts2[0].color = Tint(tint, 0.30f + 0.08f * Mathf.Sin(now * 2.4f));
+                parts2[0].SetLocalPos(Vector3.zero);
+                parts2[0].SetLocalScale(Vector3.one * 0.62f * pulse);
+                parts2[0].SetTint(Tint(tint, 0.30f + 0.08f * Mathf.Sin(now * 2.4f)));
 
                 // Small accents orbiting the halo.
                 for (int i = 1; i < parts2.Length; i++) {
                     float a = now * 1.1f + i * Mathf.PI * 2f / (parts2.Length - 1);
                     const float r = 0.50f;
-                    parts2[i].transform.localPosition = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.7f + 0.05f, 0f);
-                    parts2[i].transform.localScale = Vector3.one * 0.14f;
-                    parts2[i].color = Tint(tint, 0.28f + 0.12f * Flicker(i, 4f));
+                    parts2[i].SetLocalPos(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.7f + 0.05f, 0f));
+                    parts2[i].SetLocalScale(Vector3.one * 0.14f);
+                    parts2[i].SetTint(Tint(tint, 0.28f + 0.12f * Flicker(i, 4f)));
                 }
             }
         }
@@ -450,7 +450,7 @@ namespace UnknownsCollection {
                         tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                     }
                 }
-                tex.Apply();
+                tex.Apply(false, true);
                 tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
                 vignetteSprite = Sprite.Create(tex, new Rect(0, 0, texW, texH), new Vector2(0.5f, 0.5f), ppu);
                 vignetteSprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
@@ -461,40 +461,40 @@ namespace UnknownsCollection {
         }
 
         private static void TickHexVignette() {
-            var hud = HudManager.Instance;
-            if (hud == null || hud.FullScreen == null) return;
+            var hud = UCFast.Hud;
+            if (hud.Gone() || hud.FullScreen.Gone()) return;
 
             // Stale overlay from a previous HudManager instance (round change) -> forget it, rebuild lazily.
-            if (hexVignette != null && (hexVignette.gameObject == null || hexVignette.transform.parent != hud.transform))
+            if (hexVignette.Exists() && (hexVignette.gameObject.Gone() || !UCFast.Same(hexVignette.transform.parent, hud.transform)))
                 hexVignette = null;
 
             bool wantActive = false;
-            var local = PlayerControl.LocalPlayer;
-            if (local != null && local.Data != null && !local.Data.IsDead
+            var local = UCFast.Me;
+            if (local.Exists() && local.Info().Exists() && !local.Info().IsDead
                 && Poltergeist.hexes.TryGetValue(local.PlayerId, out var hex)
                 && (hex.mode == Poltergeist.HexBlind || hex.mode == Poltergeist.HexNightVision)) {
                 wantActive = true;
             }
 
             if (!wantActive) {
-                if (hexVignette != null && hexVignette.gameObject.activeSelf) hexVignette.gameObject.SetActive(false);
+                if (hexVignette.Exists() && hexVignette.IsOn()) hexVignette.Show(false);
                 return;
             }
 
-            if (hexVignette == null) {
+            if (hexVignette.Gone()) {
                 var sprite = BuildVignetteSprite(hud.FullScreen.sprite);
-                if (sprite == null) return; // no reference sprite to size against yet - degrade silently
+                if (sprite.Gone()) return; // no reference sprite to size against yet - degrade silently
                 hexVignette = UnityEngine.Object.Instantiate(hud.FullScreen, hud.transform);
                 hexVignette.name = "PoltergeistHexVignette";
                 hexVignette.sprite = sprite;
-                hexVignette.gameObject.SetActive(false);
+                hexVignette.Show(false);
             }
 
-            if (!hexVignette.gameObject.activeSelf) hexVignette.gameObject.SetActive(true);
-            hexVignette.enabled = true;
+            if (!hexVignette.IsOn()) hexVignette.Show(true);
+            hexVignette.SetOn(true);
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 1.6f);
             float alpha = Mathf.Lerp(0.18f, 0.30f, pulse);
-            hexVignette.color = new Color(Violet.r, Violet.g, Violet.b, alpha);
+            hexVignette.SetTint(new Color(Violet.r, Violet.g, Violet.b, alpha));
         }
 
         // ---- ability-denied feedback: a brief red flash on a ghost ability button whose click failed
@@ -550,8 +550,8 @@ namespace UnknownsCollection {
                 try {
                     if (__instance == null || !deniedFlashUntil.TryGetValue(__instance, out var until)) return;
                     if (Time.time >= until) { deniedFlashUntil.Remove(__instance); return; }
-                    if (__instance.actionButtonRenderer != null)
-                        __instance.actionButtonRenderer.color = new Color(1f, 0.25f, 0.25f, 1f);
+                    if (__instance.actionButtonRenderer.Exists())
+                        __instance.actionButtonRenderer.SetTint(new Color(1f, 0.25f, 0.25f, 1f));
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogWarning($"[Poltergeist] denied-flash override failed: {e.Message}");
                 }

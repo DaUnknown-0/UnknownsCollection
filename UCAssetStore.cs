@@ -37,6 +37,7 @@ namespace UnknownsCollection {
         internal const string DefaultSourceBase = "https://raw.githubusercontent.com/DaUnknown-0/UnknownsCollection-Assets/";
         private const string FolderName = "uc-assets";
         private const int Parallel = 4;
+        private const float StallSeconds = 45f;
         private const int MaxTries = 4;
         private const int GiveUpStreak = 12;                                   // failures in a row without any success
         private static readonly float[] Backoff = { 0f, 10f, 30f, 60f };       // wait before try 1..4 (s)
@@ -273,12 +274,23 @@ namespace UnknownsCollection {
             www.SetUrl(Source + Uri.EscapeDataString(e.Name));
             www.SetRequestHeader("User-Agent", $"UnknownsCollection/{UnknownsCollectionPlugin.PluginVersion}");
             www.downloadHandler = new DownloadHandlerBuffer();
-            www.timeout = 60;
+            // no fixed deadline: only a standstill ends the request, not a slow line
+            www.timeout = 3600;
             var op = www.SendWebRequest();
-            while (!op.isDone) yield return null;
+            float movedAt = Time.realtimeSinceStartup;
+            ulong got = 0;
+            bool stalled = false;
+            while (!op.isDone && !stalled) {
+                float now = Time.realtimeSinceStartup;
+                ulong n = www.downloadedBytes;
+                if (n != got) { got = n; movedAt = now; }
+                else stalled = now - movedAt > StallSeconds;
+                yield return null;
+            }
             byte[] data = null;
-            string error = null;
-            if (www.isNetworkError || www.isHttpError) error = $"HTTP {www.responseCode} {www.error}";
+            string error = stalled ? $"no data for {StallSeconds:0} s after {got / 1024} KB" : null;
+            if (stalled) { }
+            else if (www.isNetworkError || www.isHttpError) error = $"HTTP {www.responseCode} {www.error}";
             else data = www.downloadHandler.data;
             www.downloadHandler.Dispose();
             www.Dispose();

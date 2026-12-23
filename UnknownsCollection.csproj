@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <TargetFramework>net6.0</TargetFramework>
-        <Version>1.6.0.2</Version>
+        <Version>1.6.0.3</Version>
         <Description>Unknown's Collection - custom roles for The Other Roles. Roles: The Tesla, Saboteur, Silencer, Poisoner, Illusionist, Maniac, Shade, Manipulator, Werewolf, Auditor (Impostor); Siphoner, Witness, Scout, Beacon, Hunter, King (Crewmate); Bug, Follower, Copycat, Collector, Pelican, Necromancer, Stalker (Neutral); Poltergeist (ghost, keeps its team); Gambler, Void (crew modifiers).</Description>
         <Authors>DaUnknown-0</Authors>
         <LangVersion>12.0</LangVersion>
@@ -24,6 +24,7 @@
         <!-- Void-Rauswurfszene (EjectEngine): Regie + Grafik aus UnknownsAtlas/tools (eject_scenes.py, gen_eject.py) -->
         <EmbeddedResource Include="Resources\eject_void.json" />
         <EmbeddedResource Include="Resources\beacon_share.ogg" />
+        <EmbeddedResource Include="Resources\sfx_*.ogg" />
         <EmbeddedResource Include="Resources\collector_channel.ogg" />
         <EmbeddedResource Include="Resources\collector_ready.ogg" />
         <EmbeddedResource Include="Resources\copycat_miss.ogg" />

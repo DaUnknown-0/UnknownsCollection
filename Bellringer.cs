@@ -441,6 +441,7 @@ namespace UnknownsCollection {
         private static void PlayChime(float volume, float pitch) {
             try {
                 if (SoundManager.Instance == null) return;
+                if (chime == null) chime = UCAssets.GetClipByName("bellringer_bell");
                 if (chime == null) {
                     const int sr = 22050;
                     int len = (int)(sr * 2.2f);

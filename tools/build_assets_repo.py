@@ -31,7 +31,7 @@ PREFIX = "UnknownsCollection.Resources."
 # longer sound effects (about 20 KB and more as Ogg); everything shorter stays embedded
 OUT_SOUNDS = ["tesla_warning", "tesla_promote", "tesla_discharge", "maniac_fuse", "maniac_explosion",
               "poltergeist_manifest", "poltergeist_poof", "poltergeist_reveal", "collector_win",
-              "silencer_silence", "werewolf_howl", "werewolf_transform"]
+              "silencer_silence", "werewolf_howl", "werewolf_transform", "bellringer_bell"]
 
 # (sub folder, patterns)
 GROUPS = [

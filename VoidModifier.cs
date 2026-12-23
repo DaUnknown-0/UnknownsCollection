@@ -379,6 +379,7 @@ namespace UnknownsCollection {
                 }
                 if (sceneDoc == null) {
                     EjectEngine.Log = m => UnknownsCollectionPlugin.Logger?.LogInfo($"[Void] {m}");
+                    EjectSynth.Recorded = n => n is "growl" or "thud" or "whoosh" or "zap" ? UCAssets.GetClipByName("sfx_" + n) : null;
                     EjectEngine.Warn = m => UnknownsCollectionPlugin.Logger?.LogWarning($"[Void] {m}");
                     sceneDoc = EjectEngine.LoadDoc("eject_void.json");
                 }

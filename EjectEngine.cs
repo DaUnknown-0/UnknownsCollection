@@ -618,6 +618,9 @@ internal static class EjectEngine {
     public static IEnumerator Play(Run run) {
         if (_live != null && _live != run) { try { _live.Release(); } catch { } }
         _live = run;
+        if (EjectSynth.Prepare != null)
+            foreach (var ev in run.Def.Events)
+                if (ev.Sound != null) { try { EjectSynth.Prepare(ev.Sound); } catch { } }
         var ec = run.Ec;
         var hud = HudManager.Instance;
         if (hud != null) hud.StartCoroutine(hud.CoFadeFullScreen(Color.black, Color.clear, 0.2f, false));
@@ -660,15 +663,23 @@ internal static class EjectSynth {
     private static float N() { _seed = (int)((_seed * 1103515245L + 12345L) & 0x7fffffff); return _seed / (float)0x7fffffff * 2f - 1f; }
     private static float[] Brown(int n, float a, float gain) { var s = new float[n]; float y = 0f; for (int i = 0; i < n; i++) { y += a * (N() - y); s[i] = y * gain; } return s; }
 
+    /// <summary>Aufnahme der jeweiligen Mod zu einem Klangnamen, oder null (dann Synth-Klang).</summary>
+    internal static Func<string, AudioClip> Recorded;
+    /// <summary>Aufnahme im Hintergrund vorbereiten, damit der erste Einsatz in der Szene nicht ruckelt.</summary>
+    internal static Action<string> Prepare;
+
     public static void Play(string name, float vol) {
         try {
             if (SoundManager.Instance == null) return;
             if (!Clips.TryGetValue(name, out var c) || c == null) {
-                var s = Samples(name);
-                if (s == null || s.Length < 2) return;
-                c = AudioClip.Create("eject_" + name, s.Length, 1, Sr, false);
-                c.hideFlags |= HideFlags.HideAndDontSave;
-                c.SetData(s, 0);
+                c = Recorded?.Invoke(name);
+                if (c == null) {
+                    var s = Samples(name);
+                    if (s == null || s.Length < 2) return;
+                    c = AudioClip.Create("eject_" + name, s.Length, 1, Sr, false);
+                    c.hideFlags |= HideFlags.HideAndDontSave;
+                    c.SetData(s, 0);
+                }
                 Clips[name] = c;
             }
             SoundManager.Instance.PlaySound(c, false, vol * 0.8f);

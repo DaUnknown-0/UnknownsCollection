@@ -7,7 +7,7 @@
 
 namespace UnknownsCollection {
     internal static class UCAssetCatalog {
-        public const string Tag = "v1";
+        public const string Tag = "v2";
 
         public static readonly (string Name, string Res, long Size, string Sha256)[] Files = {
             ("anim.collector_collect_f00.png", "UnknownsCollection.Resources.anim.collector_collect_f00.png", 10826L, "226702ff67028da705b96787d61fbc08eab78883c9d70b3381dca7ab3d0757a8"),
@@ -426,7 +426,8 @@ namespace UnknownsCollection {
             ("anim.werewolf_victory_f21.png", "UnknownsCollection.Resources.anim.werewolf_victory_f21.png", 11702L, "d6a513250d40d36476226906671732fcf45a33783592b528b2de63706389d7ea"),
             ("anim.werewolf_victory_f22.png", "UnknownsCollection.Resources.anim.werewolf_victory_f22.png", 11693L, "1d44b48db692e1081f33699c3c7ee53194df0f0d77004b22f0fb3fe7b7670754"),
             ("anim.werewolf_victory_f23.png", "UnknownsCollection.Resources.anim.werewolf_victory_f23.png", 11690L, "101c838f8e33d9bc81086131aa89f534898900075ab664b70d1132094ad9e332"),
-            ("collector_win.ogg", "UnknownsCollection.Resources.collector_win.ogg", 26957L, "a81374ee84e380c0246ef0375e57152bdf047a189ea356405d40aa5dba2e793b"),
+            ("bellringer_bell.ogg", "UnknownsCollection.Resources.bellringer_bell.ogg", 31890L, "cbb66bbc782e86c9071ccc73e79ade9700a82ec6f44f6b64de84cbb18c441c4b"),
+            ("collector_win.ogg", "UnknownsCollection.Resources.collector_win.ogg", 48026L, "e39633ecc22ff0e99dc8db6bc31ccbcb941bc10adc40c84150aea0f4e6693659"),
             ("hats.hunter_1.png", "UnknownsCollection.Resources.hats.hunter_1.png", 23487L, "db35e20b5d08711cce11d57d9637614161a796573c1dfa9bf3bf59cac30bafb1"),
             ("hats.hunter_10.png", "UnknownsCollection.Resources.hats.hunter_10.png", 23131L, "43340101c6915f69b51b01a1433ab4f1fe61a55cd9eb2223be5dc8f6f2ac388b"),
             ("hats.hunter_11.png", "UnknownsCollection.Resources.hats.hunter_11.png", 23098L, "5e2ce322cfad38667d9e1783bfb61906ff0b8c4838214d38c6b5e4253de0ee58"),
@@ -544,8 +545,8 @@ namespace UnknownsCollection {
             ("hats.werewolf_walk_7.png", "UnknownsCollection.Resources.hats.werewolf_walk_7.png", 49882L, "c6eba4c70a6234b57e719a940bdbb5ce1364c3c9852bc9dfe50a642eb869b80b"),
             ("hats.werewolf_walk_8.png", "UnknownsCollection.Resources.hats.werewolf_walk_8.png", 42674L, "1d0ba0edb824b427954b1424273b924a1819a5437433560d0f3ac7ba68fc949e"),
             ("hats.werewolf_walk_9.png", "UnknownsCollection.Resources.hats.werewolf_walk_9.png", 43300L, "76dc27c46e759ebab5f6b0842bcc3a05007ebaaa144af2788848069cb9811f95"),
-            ("maniac_explosion.ogg", "UnknownsCollection.Resources.maniac_explosion.ogg", 24876L, "ed3e03595956c5e4a7b2f3e2597828d98973ba92bd77c2cec88a41aeed1f8451"),
-            ("maniac_fuse.ogg", "UnknownsCollection.Resources.maniac_fuse.ogg", 44422L, "93632f6175d11957c96dd936a2e1be2d83c3c1448c04e9bff2af5f328c325b43"),
+            ("maniac_explosion.ogg", "UnknownsCollection.Resources.maniac_explosion.ogg", 36940L, "db457882ddc32969d400a865202cfd11ba7441e1563bda33f16d13d7e08b2c9e"),
+            ("maniac_fuse.ogg", "UnknownsCollection.Resources.maniac_fuse.ogg", 24214L, "7bdb7153bab225c7e7c2ac094680a1e09237b9904fadfa4552e395876a76958f"),
             ("pelican_hunt_end.ogg", "UnknownsCollection.Resources.pelican_hunt_end.ogg", 67876L, "d859002486a11a74d9f738db84042100b805199c53a3af02aacd5e5b4efbb7cf"),
             ("pelican_hunt_intro.ogg", "UnknownsCollection.Resources.pelican_hunt_intro.ogg", 105050L, "92cbdb1dc48518e97bc898a125ae8ba6e300494804b3cc106946d561684d5c2d"),
             ("pelican_hunt_music.ogg", "UnknownsCollection.Resources.pelican_hunt_music.ogg", 223941L, "746b8be4a5411ab7439c9820a88def34048ba9b255cae7f3557a651fc7188c39"),
@@ -554,10 +555,10 @@ namespace UnknownsCollection {
             ("pelican_hunt_music4.ogg", "UnknownsCollection.Resources.pelican_hunt_music4.ogg", 212138L, "04233fbc72d060d9ab4cf735d04cdd229a22fce0696158367aa9a2dea4cc5550"),
             ("pelican_hunt_music5.ogg", "UnknownsCollection.Resources.pelican_hunt_music5.ogg", 325887L, "a36aa46669179ae3b3524fb94a9dd563a1adfbd8f27878311bfc767dcd8ded30"),
             ("pelican_hunt_music6.ogg", "UnknownsCollection.Resources.pelican_hunt_music6.ogg", 237541L, "06f77ca6eec17977a79dc88d58cc3a09dc82e79dfc9800c6ab287c24f85c79d2"),
-            ("poltergeist_manifest.ogg", "UnknownsCollection.Resources.poltergeist_manifest.ogg", 35465L, "249c7670544259b67b6a431936c875d21271708f34b768492b9b25ede41fd402"),
-            ("poltergeist_poof.ogg", "UnknownsCollection.Resources.poltergeist_poof.ogg", 32643L, "696aad69b4b26325b069479dd2740e4563fa48d0a6e1d186a0d93d97747e25ae"),
-            ("poltergeist_reveal.ogg", "UnknownsCollection.Resources.poltergeist_reveal.ogg", 31749L, "924f6e507c1086fe6450190cb8576573328120f66aa434663aa01d6b50d22f8c"),
-            ("reactor_boom.ogg", "UnknownsCollection.Resources.reactor_boom.ogg", 93271L, "43edd296b3ea3d6f4a67296b4930d81844e8208e9dd671a6dffa55d528f21830"),
+            ("poltergeist_manifest.ogg", "UnknownsCollection.Resources.poltergeist_manifest.ogg", 30945L, "4fa44736d9062147e0d3fa36cbf13a3414d367bb7486d62ed7ad32710bfb2770"),
+            ("poltergeist_poof.ogg", "UnknownsCollection.Resources.poltergeist_poof.ogg", 23416L, "4a691219132b029869ed3955a1c0d1f9dcad3aa14ed70fb6188ed4677e9277d4"),
+            ("poltergeist_reveal.ogg", "UnknownsCollection.Resources.poltergeist_reveal.ogg", 30375L, "5fc097b5e3bb8c72083566b988cac41916760e78ae51dc2db468393df7fa3058"),
+            ("reactor_boom.ogg", "UnknownsCollection.Resources.reactor_boom.ogg", 127618L, "1e2ad36be823bb403534261fe2ace3acc4e0935e888a110e72f4109f4ca71efb"),
             ("reactor_fixed.ogg", "UnknownsCollection.Resources.reactor_fixed.ogg", 61992L, "eb1a0a7aea15b26c040179382d9f4099ff755589a1102901cba5f9375f621cf4"),
             ("reactor_intro.ogg", "UnknownsCollection.Resources.reactor_intro.ogg", 30585L, "6d012d4d4e8b712ca981b1d38adc4b767728a3d591e3d395962d9714f49bcfde"),
             ("reactor_music.ogg", "UnknownsCollection.Resources.reactor_music.ogg", 225234L, "51d13b4ed787a66c21c6e76dd4ad7890fd5189871162ab8bce6816ae1424fdf8"),
@@ -566,7 +567,7 @@ namespace UnknownsCollection {
             ("reactor_music4.ogg", "UnknownsCollection.Resources.reactor_music4.ogg", 178115L, "ee9a15d918088537c99c6e22d03af969eee2d187e23179b0ad80224c287b14a2"),
             ("reactor_music5.ogg", "UnknownsCollection.Resources.reactor_music5.ogg", 213706L, "723259f3dd4390d536de7d5e1608526b3a3dabf1c40380b84b7ca43c33706ca3"),
             ("reactor_music6.ogg", "UnknownsCollection.Resources.reactor_music6.ogg", 242918L, "3d14af689b4752ec1d178172ac898f27a0ac87ed4fc75dc7b207e6cef3cf7612"),
-            ("silencer_silence.ogg", "UnknownsCollection.Resources.silencer_silence.ogg", 24280L, "1c33aa94320e163899ad1c6f2e0a93a40c3ce0043382ebaf77e683b22c6de20a"),
+            ("silencer_silence.ogg", "UnknownsCollection.Resources.silencer_silence.ogg", 21843L, "a25638c00585aa76cb9e08dfca44578fd35a16f58c7095e7ca20a3c17714d9da"),
             ("task_eject_glow.png", "UnknownsCollection.Resources.task_eject_glow.png", 10946L, "2a10763e2e8f47ea638a76a6733e0d08d84f1630be5ce11399d201438809fef9"),
             ("task_eject_mote.png", "UnknownsCollection.Resources.task_eject_mote.png", 1163L, "0d6b8b554cb9e0b86e63f7c3431196ad348a64914a420e02fc165c15dd3976dd"),
             ("task_eject_px.png", "UnknownsCollection.Resources.task_eject_px.png", 100L, "9db455a90a3a8399ce245d54a4c2afe6ead0f8ebf044472ba96849376b17a856"),
@@ -576,9 +577,9 @@ namespace UnknownsCollection {
             ("task_eject_void_bg.jpg", "UnknownsCollection.Resources.task_eject_void_bg.jpg", 140415L, "70a57f478286ba19ab0078a205b42107c936675601e60db358a5fb5c3a74c298"),
             ("task_eject_void_rift.png", "UnknownsCollection.Resources.task_eject_void_rift.png", 261109L, "1fe76e5d3d7dc46d3788a610af027190224be387c574067c38c0a792385d653d"),
             ("task_eject_void_shard.png", "UnknownsCollection.Resources.task_eject_void_shard.png", 922L, "8833d9428f2a79d3664af1fde6632200c1275a54c2a3b844e78c0b7258418199"),
-            ("tesla_discharge.ogg", "UnknownsCollection.Resources.tesla_discharge.ogg", 31674L, "4b1541418348ba406507cf00d94308f23a2db69ff769e2c003520b329a0e9096"),
-            ("tesla_promote.ogg", "UnknownsCollection.Resources.tesla_promote.ogg", 49160L, "3b2e24660dcd94b69ce16bff98886d7eedcd7e050b12e7e1f3f5a7cdb4d0d48e"),
-            ("tesla_warning.ogg", "UnknownsCollection.Resources.tesla_warning.ogg", 41291L, "1e76c40ab22f26743215803b29adc5a980e3c7790ff4baf43e6c88f67779c3f8"),
+            ("tesla_discharge.ogg", "UnknownsCollection.Resources.tesla_discharge.ogg", 19329L, "c3b04713cefe12014103bfb35131adfa6eb8bb026815329c3bfb3ea5b74e8fb0"),
+            ("tesla_promote.ogg", "UnknownsCollection.Resources.tesla_promote.ogg", 18557L, "4179181ee1a51002458d95283eb4e6ef066cd5b9f2b983df221f406c41e65d95"),
+            ("tesla_warning.ogg", "UnknownsCollection.Resources.tesla_warning.ogg", 68650L, "37106ebce3355409fff071b34ce75dd1007cea077cd638ed1803cafb05cc830e"),
             ("werewolf_form_music.ogg", "UnknownsCollection.Resources.werewolf_form_music.ogg", 187419L, "b27aee558f825631f425ce163d0cdd829e0051784a38ea405948beb1fdcdf672"),
             ("werewolf_form_music2.ogg", "UnknownsCollection.Resources.werewolf_form_music2.ogg", 249636L, "22d1cc087371b49853f85dcecc61b297b298de0fa9bcca5e6b4a8c277a8a7a7d"),
             ("werewolf_form_music3.ogg", "UnknownsCollection.Resources.werewolf_form_music3.ogg", 166340L, "24c640fd563f589ea3050bbedd386e640aac1ea06bcf5a83c1508b11be17d381"),
@@ -586,8 +587,8 @@ namespace UnknownsCollection {
             ("werewolf_form_music5.ogg", "UnknownsCollection.Resources.werewolf_form_music5.ogg", 177351L, "88401229f9f2153f99857222e4d51c43f2b01a636ba486e98d9182a9a4a01c29"),
             ("werewolf_form_music6.ogg", "UnknownsCollection.Resources.werewolf_form_music6.ogg", 219988L, "5b3ae8c08eb68cce2c803c55dcdb417e553b9d48707accf9036d6fb08a0fa573"),
             ("werewolf_form_music7.ogg", "UnknownsCollection.Resources.werewolf_form_music7.ogg", 183779L, "d7e575decd63feaab4d5c83a81352c17120ad0feea1e912346fcf49e2c18ca8a"),
-            ("werewolf_howl.ogg", "UnknownsCollection.Resources.werewolf_howl.ogg", 23458L, "b8640cf18075e092eb061f6cb767b39cf8bfae4c552cdf4329054f6587c7eb45"),
-            ("werewolf_transform.ogg", "UnknownsCollection.Resources.werewolf_transform.ogg", 21172L, "60019873b9780d27700d8212d9108cf6b278af7a42daa1b89f4f13da6702ec5e"),
+            ("werewolf_howl.ogg", "UnknownsCollection.Resources.werewolf_howl.ogg", 74212L, "1b776b486c34f7cdf0f58a419b740bab8cde35d5b8347ab9d8dac2ab2fda91e4"),
+            ("werewolf_transform.ogg", "UnknownsCollection.Resources.werewolf_transform.ogg", 33841L, "1e57a40754fd6441c57a9c46a8c7af530ce37994d2de2f22aa74813ea2edd185"),
         };
     }
 }

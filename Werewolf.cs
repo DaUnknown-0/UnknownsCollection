@@ -71,7 +71,8 @@
  *
  *   HOWL     A SECOND button next to the transformation (option 1780, on by default; it is not a
  *            replacement): spends the same charge on a shorter night (option 1781, % of the wolf
- *            form) in which the crew walks with torches while he stays in human shape. His fellow
+ *            form) in which the crew walks with torches while he stays in human shape. It is a bluff:
+ *            sounds, music, darkness, cuffs and end are the transformation's own. His fellow
  *            Impostors keep their sight in either night.
  *   MAPS     Without a Lights sabotage (Fungle, any map with no Electrical switch system) nothing
  *            ever charges: the role is not handed out there (audit 04.10.), random pick and draft.
@@ -496,11 +497,26 @@ namespace UnknownsCollection {
         private static void SendSetHowl(bool on, float secs) {
             try {
                 var w = BeginRpc(SubSetHowl);
+                Vector2 at = RandomSpot();
                 w.Write((byte)(on ? 1 : 0));
                 w.Write(secs);
+                w.Write(at.x);
+                w.Write(at.y);
                 AmongUsClient.Instance.FinishRpcImmediately(w);
-                ApplySetHowl(on, secs);
+                ApplySetHowl(on, secs, at);
             } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogError($"[Werewolf] SendSetHowl failed: {e}"); }
+        }
+
+        // Where the bluff is heard: a random room, rolled once by the sender so that everybody hears it from the
+        // same place. From his own position it would point at the human who is standing there (24.12.2026).
+        private static Vector2 RandomSpot() {
+            try {
+                var rooms = new List<Vector2>();
+                foreach (var r in ShipStatus.Instance.AllRooms)
+                    if (r != null && r.roomArea != null) rooms.Add(r.roomArea.bounds.center);
+                if (rooms.Count > 0) return rooms[rnd.Next(rooms.Count)];
+            } catch { }
+            return werewolf.GetTruePosition();
         }
 
         private static void SendWound() {
@@ -533,7 +549,8 @@ namespace UnknownsCollection {
                     case SubSetHowl: {
                         bool on = reader.ReadByte() != 0;
                         float secs = reader.ReadSingle();
-                        if (UCRpc.RequireOwnerOrHost(werewolf, "Werewolf.SetHowl")) ApplySetHowl(on, secs);
+                        Vector2? at = reader.BytesRemaining >= 8 ? new Vector2(reader.ReadSingle(), reader.ReadSingle()) : null;
+                        if (UCRpc.RequireOwnerOrHost(werewolf, "Werewolf.SetHowl")) ApplySetHowl(on, secs, at);
                         break;
                     }
                     case SubSilverVerdict: {
@@ -659,7 +676,9 @@ namespace UnknownsCollection {
             }
         }
 
-        private static void ApplySetHowl(bool on, float secs) {
+        private static Vector2 howlSpot;   // where the running howl night was last heard
+
+        private static void ApplySetHowl(bool on, float secs, Vector2? at = null) {
             if (!active || werewolf == null) return;
             // Same race as ApplySetForm: a howl sent just before a report must not start the night
             // inside this client's meeting (audit 04.10.).
@@ -668,8 +687,13 @@ namespace UnknownsCollection {
                 if (howlNight) { howlEndTime = Time.time + secs; return; }   // idempotent refresh
                 howlNight = true;
                 howlEndTime = Time.time + secs;
-                // Everyone hears it, from nowhere in particular: a warning, not a position.
-                UCAssets.PlayWerewolfHowl();
+                // The bluff has to pass for the real thing (24.12.2026): the same sounds under the same option, then
+                // the same music (HudUpdatePatch) and the same revert sound at the end - but from a random room, not
+                // from him. The look stays human: a flare without a beast would give him away.
+                Vector2 pos = howlSpot = at ?? werewolf.GetTruePosition();
+                UCAssets.PlayWerewolfTransformAt(pos);
+                if (HowlOnTransform == null || HowlOnTransform.getBool())
+                    UCAssets.PlayWerewolfHowlAt(pos);
                 CloseOpenSwitchMinigame();
                 if (IsLocalWerewolf()) {
                     StopHeartbeat();
@@ -681,6 +705,8 @@ namespace UnknownsCollection {
                 if (!howlNight) return;
                 howlNight = false;
                 howlEndTime = 0f;
+                UCAssets.PlayWerewolfRevertAt(at ?? howlSpot);
+                UCMusic.Release(MusicCue);
                 UnknownsCollectionPlugin.Logger?.LogInfo("[Werewolf] Howl night OFF.");
             }
         }
@@ -688,6 +714,7 @@ namespace UnknownsCollection {
         // Silent end used by the meeting/death paths: no revert sound, no exhaustion, no howl - the
         // form simply ceases to exist. Runs locally on every client (both triggers are global events).
         private static void EndFormSilent() {
+            if (howlNight) UCMusic.Release(MusicCue);
             howlNight = false;      // the howl's night ends on the same events (meeting, death)
             howlEndTime = 0f;
             if (!wolfForm) return;
@@ -998,9 +1025,10 @@ namespace UnknownsCollection {
 
                     // 3. Wolf-form music. UCMusic's contract wants a Request EVERY frame while the cue
                     //    should be audible plus a Release at the end (done in ApplySetForm/EndFormSilent).
-                    if (wolfForm && !InMeeting()) {
+                    //    The howl night plays it too: silence would tell the crew that it is only the bluff.
+                    if ((wolfForm || howlNight) && !InMeeting()) {
                         UCMusic.Request(MusicCue, MusicClipName(), MusicPriority, MusicVolume,
-                                        Mathf.Max(0f, formEndTime - Time.time), true);
+                                        Mathf.Max(0f, (wolfForm ? formEndTime : howlEndTime) - Time.time), true);
                     }
 
                     if (!IsLocalWerewolf()) return;
@@ -1748,28 +1776,31 @@ namespace UnknownsCollection {
         // exactly like the postfix (a transformation started later in the same cuffing stands).
         private static bool cuffSeen;
 
+        // Owner only. The howl's night ends on the cuffs like the form does, or they would expose the bluff.
+        private static void EndNight() { if (wolfForm) SendSetForm(false, 0f); else SendSetHowl(false, 0f); }
+
         private static void HandcuffTick() {
             if (!active || werewolf.Gone() || !IsLocalWerewolf()) return;
             bool cuffed = Deputy.handcuffedPlayers != null && Deputy.handcuffedPlayers.Contains(werewolf.PlayerId);
             if (!cuffed) { cuffSeen = false; return; }
             if (cuffSeen) return;
             cuffSeen = true;
-            if (!wolfForm) return;
+            if (!wolfForm && !howlNight) return;
             if (DeputyHandcuffsRevert != null && !DeputyHandcuffsRevert.getBool()) return;
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Werewolf] cuffed in wolf form - reverting (state check).");
-            SendSetForm(false, 0f);
+            UnknownsCollectionPlugin.Logger?.LogInfo("[Werewolf] cuffed in the wolf's night - ending it (state check).");
+            EndNight();
         }
 
         [HarmonyPatch(typeof(RPCProcedure), nameof(RPCProcedure.deputyUsedHandcuffs))]
         static class HandcuffPatch {
             public static void Postfix(byte targetId) {
                 try {
-                    if (!active || werewolf == null || !wolfForm) return;
+                    if (!active || werewolf == null || (!wolfForm && !howlNight)) return;
                     if (DeputyHandcuffsRevert != null && !DeputyHandcuffsRevert.getBool()) return;
                     if (targetId != werewolf.PlayerId) return;
                     if (!IsLocalWerewolf()) return;
                     cuffSeen = true;
-                    SendSetForm(false, 0f);
+                    EndNight();
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Werewolf] HandcuffPatch failed: {e}");
                 }

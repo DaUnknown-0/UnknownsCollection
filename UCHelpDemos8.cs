@@ -103,7 +103,7 @@ namespace UnknownsCollection {
             float bite = Seg(p, 0.62f, 0.7f);
             Put("maw", vicX - 0.22f, figY + 0.06f);
             PicScale("maw", Mathf.Lerp(0.42f, 0.28f, Ease(bite)));
-            ColA("maw", Color.Lerp(WolfFur, Color.white, 0.35f), Mid(bite) ? fade : 0f);
+            ColA("maw", Color.white, Mid(bite) ? fade : 0f);
 
             float killed = Seg(p, 0.66f, 0.74f);
             FigPut("vic", vicX, 0f, true, 0f);

@@ -79,16 +79,16 @@ namespace UnknownsCollection {
         public static Sprite WerewolfRevertIcon => GetSprite("UnknownsCollection.Resources.werewolf_revert.png", 115f);
         public static Sprite WerewolfFormSprite => GetSprite("UnknownsCollection.Resources.werewolf_form.png", 256f);
         public static Sprite WerewolfBloodRing => GetSprite("UnknownsCollection.Resources.werewolf_bloodring.png", 200f);
-        public static Sprite OverlayWolfHead => GetSprite("UnknownsCollection.Resources.overlay_wolfhead.png", 100f);
+        public static Sprite OverlayWolfHead => GetSprite("UnknownsCollection.Resources.overlay_wolfhead.png", 200f);
         // Victory scene (Paket W4, WEREWOLF_PLAN.md 4.8b): the full moon plus the STILL of the
         // werewolf_victory flipbook. Both live on the end screen, which is scaled like the rest of
-        // the UI, so they use the same ppu as the animation frames (WerewolfFx.VictoryPpu = 100) -
+        // the UI, so they use the same ppu as the animation frames (WerewolfFx.VictoryPpu = 200) -
         // a still and a frame stay interchangeable that way.
         public static Sprite WerewolfMoon => GetSprite("UnknownsCollection.Resources.werewolf_moon.png", 100f);
         // There is no corpse artwork of its own any more: a beast shot down in wolf form keeps the
         // last frame of its death flipbook as its body (WerewolfCorpse.cs), and every other death
         // leaves the vanilla corpse alone.
-        public static Sprite WerewolfVictorySprite => GetSprite("UnknownsCollection.Resources.werewolf_victory.png", 100f);
+        public static Sprite WerewolfVictorySprite => GetSprite("UnknownsCollection.Resources.werewolf_victory.png", 200f);
 
         // Hunter (Paket W2, the Sheriff's endgame). hunter_shoot is the animated kill-button icon at the
         // standard 115 ppu; werewolf_death is the STILL of the flipbook that lives under Resources/anim

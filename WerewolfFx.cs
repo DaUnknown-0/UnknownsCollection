@@ -372,7 +372,11 @@ namespace UnknownsCollection {
         // ==================================================================================
         private const int DeathFrameCount = 24;
         private const float DeathFps = 12f;         // ~2.0 s for the 24-frame one-shot
-        private const float DeathPpu = 200f;        // 224 px frames -> ~1.12 units (blood-ring scale)
+        private const float DeathPpu = 400f;        // 448 px frames -> ~1.12 units, the size of the worn wolf
+        // The carcass on the real body is larger than the worn wolf (WerewolfCorpse.CarcassScale on a corpse: 1.68 in
+        // world units, measured 24.12.2026). The dying beast rears up to that size while the bolt hits, so there is no
+        // jump at either end. The lift keeps its feet where the carcass will lie.
+        private const float DeathGrow = 1.68f, DeathGrowSecs = 0.35f, DeathGrowLift = 0.484f;
         private const float DeathSoundDelay = 3f / DeathFps; // "~frame 3" per WEREWOLF_PLAN.md 4.11
         // THE SEQUENCE HANDS THE CARCASS OVER, IT DOES NOT KEEP IT
         // A free-floating sprite that stays on the floor is a second body: the game spawns a real
@@ -387,8 +391,9 @@ namespace UnknownsCollection {
         private sealed class DeathSeq {
             public GameObject go;
             public SpriteRenderer sr;
+            public UnityEngine.Vector2 at;
             public float start;
-            public bool soundPlayed;
+            public bool soundPlayed, grown;
         }
         private static readonly List<DeathSeq> deathSeqs = new();
         private static Sprite[] deathFrames;
@@ -414,7 +419,8 @@ namespace UnknownsCollection {
             deathFramesTried = true;
             var frames = new Sprite[DeathFrameCount];
             for (int i = 0; i < DeathFrameCount; i++) {
-                frames[i] = UCAssets.GetSprite($"UnknownsCollection.Resources.anim.werewolf_death_f{i:00}.png", DeathPpu);
+                frames[i] = UCAssets.GetSprite($"UnknownsCollection.Resources.anim.werewolf_death_f{i:00}.png",
+                                               i == DeathFrameCount - 1 ? DeathPpu * 2f : DeathPpu); // the last frame stays on the floor: 896 px
                 if (frames[i] == null) {
                     deathFrames = null;
                     // still downloading (UCAssetStore): try again next time
@@ -440,7 +446,7 @@ namespace UnknownsCollection {
                 go.transform.position = new Vector3(at.x, at.y, -1.1f);
                 var sr = go.AddComponent<SpriteRenderer>();
                 sr.sprite = deathFrames[0];
-                deathSeqs.Add(new DeathSeq { go = go, sr = sr, start = Time.time });
+                deathSeqs.Add(new DeathSeq { go = go, sr = sr, at = at, start = Time.time });
                 // Set here rather than in the tick: the real body can spawn in the very next frame,
                 // and WerewolfCorpse has to know to keep it hidden from that frame on.
                 SilverDeathPlaying = true;
@@ -458,6 +464,13 @@ namespace UnknownsCollection {
                 if (!d.soundPlayed && t >= DeathSoundDelay) {
                     d.soundPlayed = true;
                     UCAssets.PlayWerewolfSilverAt(d.go.WorldPos());
+                }
+
+                if (!d.grown) {
+                    float g = Mathf.SmoothStep(0f, 1f, t / DeathGrowSecs);
+                    d.go.transform.localScale = Vector3.one * Mathf.Lerp(1f, DeathGrow, g);
+                    d.go.transform.position = new Vector3(d.at.x, d.at.y + DeathGrowLift * g, -1.1f);
+                    d.grown = g >= 1f;
                 }
 
                 float animSecs = DeathFrameCount / DeathFps;
@@ -501,7 +514,7 @@ namespace UnknownsCollection {
         // ==================================================================================
         private const int VictoryFrameCount = 24;
         private const float VictoryFps = 12f;
-        private const float VictoryPpu = 100f;                       // 224 px frames -> 2.24 units
+        private const float VictoryPpu = 200f;                       // 448 px frames -> 2.24 units
         private const float VictoryHowlDelay = 13f / VictoryFps;     // "head is back" beat, ~1.08 s
 
         private static Sprite[] victoryFrames;

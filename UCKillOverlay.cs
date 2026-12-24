@@ -516,7 +516,7 @@ namespace UnknownsCollection {
                     // No killer CREWMATE figure: the beast is not a crewmate silhouette at all, so
                     // the wolf head prop IS the killer on this stage.
                     victimFig = MakeFig(p.victimColor, true, 4.2f, -0.35f, 10);
-                    propA = Make("wolfhead", UCAssets.OverlayWolfHead, -4.6f, 0.1f, 20, WolfFur, 1.35f);
+                    propA = Make("wolfhead", UCAssets.OverlayWolfHead, -4.6f, 0.1f, 20, Color.white, 1.35f);
                     propB = Make("claw", UCAssets.OverlayClaw, 0f, 0f, 24, new Color(1f, 1f, 1f, 0f), 1.1f);
                     propC = Make("ring", UCAssets.WerewolfBloodRing, 2.2f, -1.35f, 6,
                                  new Color(1f, 1f, 1f, 0f), 1.6f);

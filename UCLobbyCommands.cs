@@ -11,6 +11,9 @@
  *
  *   - Only in the lobby: no round runs, so nothing here can carry game information.
  *   - Only from the author's account (UCOnlineHats.IsOwner, PUID / friend-code hashes); every client checks the sender.
+ *   - Only once the host allows it (User 2026-12-25): Forgotten Fixes asks the host and sends the answer to everybody
+ *     (HostConsent there, over the AppDomain key below). Nobody is asked when the author is the host. Without
+ *     Forgotten Fixes there is no way to ask, so nothing runs.
  *   - Arguments: "(all)" or "()" for everybody, "(Name)" for one player (case does not matter, a unique start of the
  *     name is enough, an ambiguous start hits nobody), "(Name, Name)" for the swap. Effects that hit everybody anyway
  *     take "()".
@@ -70,15 +73,29 @@ namespace UnknownsCollection {
                     string key = (m.Groups[1].Value + "." + m.Groups[2].Value).ToLowerInvariant();
                     if (!cmds.TryGetValue(key, out var cmd)) return;
                     if (lastRun.TryGetValue(key, out float last) && Time.time - last < cmd.Cooldown) return;
-                    var targets = Resolve(cmd.Arg, m.Groups[3].Value);
-                    if (targets == null) { UnknownsCollectionPlugin.Logger?.LogInfo($"{LogPrefix} {key}: no matching player."); return; }
-                    lastRun[key] = Time.time;
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"{LogPrefix} {key} on {(targets.Count == 0 ? "everybody" : string.Join(", ", targets.Select(t => t.Data?.PlayerName)))}.");
-                    cmd.Run(targets, sourcePlayer);
+                    string raw = m.Groups[3].Value;
+                    if (Resolve(cmd.Arg, raw) == null) { UnknownsCollectionPlugin.Logger?.LogInfo($"{LogPrefix} {key}: no matching player."); return; }
+                    AskHost(chatText, sourcePlayer, () => Execute(key, cmd, raw, sourcePlayer));
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogWarning($"{LogPrefix} failed: {e.Message}");
                 }
             }
+        }
+
+        private static void AskHost(string line, PlayerControl author, Action run) {
+            if (AppDomain.CurrentDomain.GetData("UTS.HostConsent.Ask") is Action<string, PlayerControl, Action> ask) ask(line, author, run);
+            else if (author.OwnerId == UCFast.Client.HostId) run();
+            else UnknownsCollectionPlugin.Logger?.LogInfo($"{LogPrefix} not run, the host can only be asked with Forgotten Fixes 1.8.1.4 or newer: {line}");
+        }
+
+        // allowed: the lobby may have changed since the line was typed
+        private static void Execute(string key, Cmd cmd, string raw, PlayerControl author) {
+            var targets = Resolve(cmd.Arg, raw);
+            if (targets == null || !author.Exists() || !InLobby()) return;
+            if (lastRun.TryGetValue(key, out float last) && Time.time - last < cmd.Cooldown) return;
+            lastRun[key] = Time.time;
+            UnknownsCollectionPlugin.Logger?.LogInfo($"{LogPrefix} {key} on {(targets.Count == 0 ? "everybody" : string.Join(", ", targets.Select(t => t.Data?.PlayerName)))}.");
+            cmd.Run(targets, author);
         }
 
         /// <summary>The players an argument names; null when a name matches nobody (or more than one player).</summary>

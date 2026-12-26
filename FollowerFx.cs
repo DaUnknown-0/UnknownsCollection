@@ -43,6 +43,7 @@ namespace UnknownsCollection {
         private static void Spawn(Vector2 at, float life, int count) {
             try {
                 var go = UCFx.NewFxRoot("FollowerShiftFx", at);
+                StreamPrivate.Hide(go);
                 var parts = UCFx.MakeParts(go, count, i => (i % 3 == 0) ? UCFx.Streak : (i % 2 == 0 ? UCFx.Ring : UCFx.Dot));
                 var e = new Effect {
                     go = go,

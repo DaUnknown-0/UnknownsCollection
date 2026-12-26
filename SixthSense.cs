@@ -172,7 +172,7 @@ namespace UnknownsCollection {
             localReadyKnown = false;    // every killer re-announces its state on the next tick
             if (active) {
                 if (IsLocalCarrier()) UCRevealFx.PlayReveal();
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[SixthSense] Sixth Sense: {carrier.Data?.PlayerName}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[SixthSense] Sixth Sense: {carrier.Data?.PlayerName}.");
             } else {
                 HideVignette();
             }

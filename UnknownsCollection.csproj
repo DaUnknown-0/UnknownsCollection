@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <TargetFramework>net6.0</TargetFramework>
-        <Version>1.6.0.6</Version>
+        <Version>1.7.0</Version>
         <Description>Unknown's Collection - custom roles for The Other Roles. Roles: The Tesla, Saboteur, Silencer, Poisoner, Illusionist, Maniac, Shade, Manipulator, Werewolf, Auditor (Impostor); Siphoner, Witness, Scout, Beacon, Hunter, King (Crewmate); Bug, Follower, Copycat, Collector, Pelican, Necromancer, Stalker (Neutral); Poltergeist (ghost, keeps its team); Gambler, Void (crew modifiers).</Description>
         <Authors>DaUnknown-0</Authors>
         <LangVersion>12.0</LangVersion>
@@ -179,10 +179,31 @@
              never depends on the root-namespace default. UCHats extracts only the files TOR
              itself has to read (main/back/climb per hat) into <Among Us>\TheOtherHats; the
              remaining animation frames are only ever read from here. -->
-        <!-- Localization tables (UCLocalization): one flat JSON map per language. Explicit
-             LogicalName so the lookup never depends on the root-namespace default. -->
-        <EmbeddedResource Include="Resources\Localization\*.json" LogicalName="UnknownsCollection.Resources.Localization.%(Filename)%(Extension)" />
     </ItemGroup>
+
+    <!-- Localization tables (UCLocalization, one flat JSON map per language) go in GZip-packed under their plain
+         LogicalNames "UnknownsCollection.Resources.Localization.<code>.json"; UCLocalization.LoadTable unpacks them. -->
+    <UsingTask TaskName="UcGzip" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup><Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" /><OutDir Required="true" /></ParameterGroup>
+        <Task>
+            <Using Namespace="System.IO" /><Using Namespace="System.IO.Compression" />
+            <Code Type="Fragment" Language="cs"><![CDATA[
+Directory.CreateDirectory(OutDir);
+foreach (var f in Files) {
+    var o = Path.Combine(OutDir, Path.GetFileName(f.ItemSpec));
+    if (File.Exists(o) && File.GetLastWriteTimeUtc(o) >= File.GetLastWriteTimeUtc(f.ItemSpec)) continue;
+    using (var i = File.OpenRead(f.ItemSpec)) using (var w = File.Create(o)) using (var z = new GZipStream(w, CompressionLevel.Optimal)) i.CopyTo(z);
+}
+]]></Code>
+        </Task>
+    </UsingTask>
+    <Target Name="UcPackResources" BeforeTargets="PrepareResources">
+        <ItemGroup><UcLoc Include="Resources\Localization\*.json" /></ItemGroup>
+        <UcGzip Files="@(UcLoc)" OutDir="$(IntermediateOutputPath)loc" />
+        <ItemGroup>
+            <EmbeddedResource Include="@(UcLoc->'$(IntermediateOutputPath)loc\%(Filename)%(Extension)')" LogicalName="UnknownsCollection.Resources.Localization.%(Filename)%(Extension)" WithCulture="false" Type="Non-Resx" />
+        </ItemGroup>
+    </Target>
 
     <ItemGroup>
         <PackageReference Include="AmongUs.GameLibs.Steam" Version="2024.10.29" />

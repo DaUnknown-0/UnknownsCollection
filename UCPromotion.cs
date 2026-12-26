@@ -92,7 +92,7 @@ namespace UnknownsCollection {
                     picks.Add(m);
                 }
                 harmony.Patch(original, postfix: new HarmonyMethod(typeof(UCPromotion), nameof(RunPicks)) { priority = Priority.Low });
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[UCPromotion] {picks.Count} intro picks run in a shuffled order.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[UCPromotion] {picks.Count} intro picks run in a shuffled order.");
             } catch (System.Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[UCPromotion] centralizing the picks failed: {e}");
             }
@@ -123,7 +123,7 @@ namespace UnknownsCollection {
                     string role = m.DeclaringType?.DeclaringType?.Name ?? "";
                     if (NeutralPickers.Contains(role) && AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost
                         && !UCRoleDraft.DraftWillRun() && !NeutralSlotFree()) {
-                        UnknownsCollectionPlugin.Logger?.LogInfo($"[UCPromotion] {role}: the neutral roles are at their maximum - not rolled.");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[UCPromotion] {role}: the neutral roles are at their maximum - not rolled.");
                         continue;
                     }
                     m.Invoke(null, null);

@@ -134,7 +134,7 @@ namespace UnknownsCollection {
             active = bellringer != null;
             if (!active) return;
             UCPromotion.Claim(id);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Bellringer] The Bellringer is {bellringer.Data?.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Bellringer] The Bellringer is {bellringer.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySet(playerId);
@@ -211,7 +211,7 @@ namespace UnknownsCollection {
                 bell.obj = MakeBellObject(at);
                 PlayChime(0.45f, 1.25f);
             }
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Bellringer] bell {bell.id} hung at ({at.x:0.0}, {at.y:0.0}) in {RoomName(at)}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Bellringer] bell {bell.id} hung at ({at.x:0.0}, {at.y:0.0}) in {RoomName(at)}.");
         }
 
         // ---- Ring (host decides on every kill) ----
@@ -260,7 +260,7 @@ namespace UnknownsCollection {
             if (muffled) muffledRings++; else loudRings++;
             if (b.obj != null) BellBreakFx(b);
             string room = RoomName(b.pos);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Bellringer] bell {id} in {room} rang{(muffled ? " (muffled by fog)" : "")}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Bellringer] bell {id} in {room} rang{(muffled ? " (muffled by fog)" : "")}.");
 
             bool mine = IsLocalBellringer();
             bool hears = mine || (!muffled && EveryoneHears);
@@ -321,6 +321,7 @@ namespace UnknownsCollection {
                     // a clone of a live HUD label brings the game's font and material (see Surveyor)
                     notice = UnityEngine.Object.Instantiate(src, hud.transform);
                     notice.gameObject.name = "UCBellNotice";
+                    StreamPrivate.Hide(notice.gameObject);
                     var tracker = notice.GetComponent<RoomTracker>();
                     if (tracker != null) UnityEngine.Object.DestroyImmediate(tracker);
                     var ap = notice.GetComponent<AspectPosition>();
@@ -348,7 +349,7 @@ namespace UnknownsCollection {
         internal static string RoomName(Vector2 pos) {
             try {
                 var ship = ShipStatus.Instance;
-                if (ship == null || ship.AllRooms == null) return "the hallway";
+                if (ship == null || ship.AllRooms == null) return UCLocalization.Tr("uc.ui.bellringer.hallway");
                 PlainShipRoom best = null;
                 float bestArea = float.MaxValue;
                 foreach (var room in ship.AllRooms) {
@@ -371,6 +372,7 @@ namespace UnknownsCollection {
 
         private static GameObject MakeBellObject(Vector2 at) {
             var go = new GameObject("UCBell") { layer = 11 };
+            StreamPrivate.Hide(go);
             // hanging point a little above the feet, drawn behind players standing in front of it
             go.transform.position = new Vector3(at.x, at.y + 0.35f, (at.y + 0.35f) / 1000f + 0.002f);
             var sr = go.AddComponent<SpriteRenderer>();

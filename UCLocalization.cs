@@ -255,7 +255,9 @@ namespace UnknownsCollection {
                 using var s = asm.GetManifestResourceStream(
                     $"UnknownsCollection.Resources.Localization.{code}.json");
                 if (s != null) {
-                    using var r = new StreamReader(s, Encoding.UTF8);
+                    // packed at build time (csproj, target UcPackResources): a quarter of the size
+                    using var z = new System.IO.Compression.GZipStream(s, System.IO.Compression.CompressionMode.Decompress);
+                    using var r = new StreamReader(z, Encoding.UTF8);
                     ParseFlatJson(r.ReadToEnd(), into);
                 }
             } catch (Exception e) {

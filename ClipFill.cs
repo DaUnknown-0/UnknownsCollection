@@ -26,6 +26,23 @@ namespace UnknownsCollection {
         private const int ChunkFloats = 16384;
         private static Il2CppStructArray<float> chunk;
 
+        /// <summary>Writes the next samples, at most about `floats` of them, and moves `pos` on. True when all are in.
+        /// Main thread only; for a long clip that is filled over several frames.</summary>
+        internal static bool Step(AudioClip clip, float[] samples, int channels, ref int pos, int floats) {
+            if (clip == null || samples == null) return true;
+            if (channels < 1) channels = 1;
+            int per = Math.Max(channels, ChunkFloats / channels * channels);
+            if (chunk == null || chunk.Length != per) chunk = new Il2CppStructArray<float>(per);
+            for (long left = floats; pos < samples.Length && left > 0; left -= per) {
+                int n = Math.Min(per, samples.Length - pos);
+                var target = n == per ? chunk : new Il2CppStructArray<float>(n);
+                for (int i = 0; i < n; i++) target[i] = samples[pos + i];
+                clip.SetData(target, pos / channels);
+                pos += n;
+            }
+            return pos >= samples.Length;
+        }
+
         /// <summary>Writes all samples (interleaved, `channels` per frame) into the clip from frame 0. Main thread only.</summary>
         internal static void SetData(AudioClip clip, float[] samples, int channels) {
             if (clip == null || samples == null || samples.Length == 0) return;

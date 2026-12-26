@@ -213,7 +213,7 @@ namespace UnknownsCollection {
             noteKillerId = noteVictimId = byte.MaxValue;
             revealed = notesGiven = redNameExpired = false;
             redNameApplyStart = redNameFadeStart = -10f;
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Witness] The Witness is {witness.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Witness] The Witness is {witness.Data?.PlayerName}.");
         }
 
         private static void ApplyWitnessed(byte killerId, byte victimId) {
@@ -224,7 +224,7 @@ namespace UnknownsCollection {
                 var k = Helpers.playerById(killerId);
                 AddLocalChat(witness, UCLocalization.Tr("uc.chat.witness.witnessed",
                     k?.Data?.PlayerName, Helpers.playerById(victimId)?.Data?.PlayerName));
-                UCAssets.PlayWitnessSting(); // eerie cue, witness-only like the note
+                if (!StreamPrivate.MuteSound) UCAssets.PlayWitnessSting(); // eerie cue, witness-only like the note
                 redNameApplyStart = Time.time; // start the red-name fade-in (see HudUpdatePatch)
             }
         }

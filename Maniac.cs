@@ -318,7 +318,7 @@ namespace UnknownsCollection {
                 defuseStartAt = Time.time + DefuseDelay;
                 defuseSent = defuseOk = false;
                 exiledThisMeeting = byte.MaxValue;
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Maniac] meeting with the bomb on {bombCarrier.Data?.PlayerName}: defuse armed.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Maniac] meeting with the bomb on {bombCarrier.Data?.PlayerName}: defuse armed.");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Maniac] ArmDefuse failed: {e}");
             }
@@ -346,7 +346,7 @@ namespace UnknownsCollection {
             }
             float seconds = Mathf.Min(DefuseSeconds(), MeetingSecondsLeft(hud) - DefuseMeetingMargin);
             if (seconds < DefuseMinSeconds) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Maniac] defuse skipped: only {seconds + DefuseMeetingMargin:0} s of voting left.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Maniac] defuse skipped: only {seconds + DefuseMeetingMargin:0} s of voting left.");
                 defuseCarrier = byte.MaxValue;
                 return;
             }
@@ -390,7 +390,7 @@ namespace UnknownsCollection {
         }
 
         private static void ApplyDefuseResult(byte carrierId, bool ok) {
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Maniac] defuse result from player {carrierId}: {(ok ? "defused" : "failed")}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Maniac] defuse result from player {carrierId}: {(ok ? "defused" : "failed")}.");
             if (AmongUsClient.Instance == null || !AmongUsClient.Instance.AmHost) return;
             if (carrierId == defuseCarrier) defuseOk = ok;
         }
@@ -421,7 +421,7 @@ namespace UnknownsCollection {
             var lp = PlayerControl.LocalPlayer;
             if (lp != null && (lp.PlayerId == carrierId || (maniac != null && lp.PlayerId == maniac.PlayerId)))
                 UCKillOverlay.PlayFor(UCKillOverlay.Kind.ManiacBomb, target.Data, target.Data);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Maniac] {target.Data.PlayerName} did not defuse the bomb: dies at the meeting's end.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Maniac] {target.Data.PlayerName} did not defuse the bomb: dies at the meeting's end.");
         }
 
         // By hand (UCEvents, Role Control): the minigame for this player in the current meeting, starting right away.
@@ -478,7 +478,7 @@ namespace UnknownsCollection {
             active = maniac != null;
             if (active) UCPromotion.Claim(id);
             ClearBomb();
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Maniac] The Maniac is {maniac.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Maniac] The Maniac is {maniac.Data?.PlayerName}.");
         }
 
         private static void ApplyPlantBomb(byte targetId) {
@@ -489,7 +489,7 @@ namespace UnknownsCollection {
             // Quiet, private confirmation click for the Maniac only - the plant otherwise had no
             // feedback besides the button's own cooldown reset.
             if (IsLocalManiac()) UCAssets.PlayManiacPlant();
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Maniac] Bomb planted on {bombCarrier?.Data?.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Maniac] Bomb planted on {bombCarrier?.Data?.PlayerName}.");
         }
 
         private static void ApplyWarnBomb(byte carrierId) {
@@ -500,7 +500,7 @@ namespace UnknownsCollection {
                 if (PlayerControl.LocalPlayer != null
                     && PlayerControl.LocalPlayer.PlayerId == carrierId)
                     StartFuse();
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Maniac] Bomb detected by carrier {bombCarrier.Data?.PlayerName}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Maniac] Bomb detected by carrier {bombCarrier.Data?.PlayerName}.");
             }
         }
 
@@ -528,7 +528,7 @@ namespace UnknownsCollection {
                     UCAssets.PlayManiacPassAt(handoffPos);
                     ManiacFx.SpawnHandoffWisp(handoffPos);
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Maniac] Bomb passed to {bombCarrier?.Data?.PlayerName}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Maniac] Bomb passed to {bombCarrier?.Data?.PlayerName}.");
             }
         }
 
@@ -562,7 +562,7 @@ namespace UnknownsCollection {
                     ManiacFx.SpawnExplosion(pos);
                 }
                 ClearBomb();
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Maniac] Bomb exploded on player {victimId}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Maniac] Bomb exploded on player {victimId}.");
             }
         }
 

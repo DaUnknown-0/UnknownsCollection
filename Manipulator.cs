@@ -158,7 +158,7 @@ namespace UnknownsCollection {
             active = manipulator != null;
             if (active) UCPromotion.Claim(id);
             fakeUntil = 0f;
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Manipulator] The Manipulator is {manipulator.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Manipulator] The Manipulator is {manipulator.Data?.PlayerName}.");
         }
 
         private static void ApplyManipulate(int seed, float duration) {
@@ -238,7 +238,7 @@ namespace UnknownsCollection {
                     int chance = SpawnRate.getSelection() * 10;
                     if (rnd.Next(1, 101) > chance) return;
                     if (!CanFakeAnything()) {
-                        UnknownsCollectionPlugin.Logger?.LogInfo("[Manipulator] nothing to fake on this map with these options - not handed out.");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Manipulator] nothing to fake on this map with these options - not handed out.");
                         return;
                     }
 

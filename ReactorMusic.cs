@@ -430,7 +430,7 @@ namespace UnknownsCollection {
             if (warmQueue.Count == 0) return;
             string name = warmQueue[0];
             warmQueue.RemoveAt(0);
-            try { UCAssets.GetClipByName(name); } catch { }
+            try { UCMusic.Warm(Cue, name); } catch { }
         }
 
         // ====================================================================

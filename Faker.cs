@@ -152,7 +152,7 @@ namespace UnknownsCollection {
             selectedVictim = byte.MaxValue;
             if (!active) return;
             UCPromotion.Claim(id);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Faker] The Faker is {faker.Data?.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Faker] The Faker is {faker.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySet(playerId);
@@ -190,7 +190,7 @@ namespace UnknownsCollection {
 
                 fakes[victimId] = new Fake { body = db, expiresAt = Time.time + (Lifetime?.getFloat() ?? 40f) };
                 usesLeft = Mathf.Max(0, usesLeft - 1);
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Faker] fake body of {victim.Data.PlayerName} at {at.x:F1}/{at.y:F1} ({usesLeft} left).");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Faker] ApplyPlace failed: {e}");
@@ -223,7 +223,7 @@ namespace UnknownsCollection {
         private static void ClearFakes(string why) {
             if (fakes.Count == 0) return;
             foreach (var id in fakes.Keys.ToArray()) DestroyFake(id);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Faker] fake bodies cleared ({why}).");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Faker] fake bodies cleared ({why}).");
         }
 
         // The report block is a rule of the role, not a technical limit: off in Freeplay (nothing is at stake there,

@@ -106,7 +106,7 @@ namespace UnknownsCollection {
                 if (gag) { try { var chat = HudManager.Instance.Chat; if (chat != null && chat.IsOpenOrOpening) chat.ForceClosed(); } catch { } }
                 try { UCAssets.PlayFuseLoop(0.45f); fuseOn = true; } catch { }
                 UCAssets.PlaySaboteurAlarm(UCAssets.VolSoft);
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Maniac] defuse minigame open: {seconds:0} s, serial {serial}, answer wire {answer + 1}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Maniac] defuse minigame open: {seconds:0} s, serial {serial}, answer wire {answer + 1}.");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Maniac] defuse open failed: {e}");
                 Close();

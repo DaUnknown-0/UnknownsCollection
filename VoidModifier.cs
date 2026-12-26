@@ -205,7 +205,7 @@ namespace UnknownsCollection {
                 // its carrier - an after-death modifier that is hidden must stay silent, or the cue
                 // itself would tell the player what they got.
                 if (IsLocalVoid() && AfterDeathModifiersVisible()) UCRevealFx.PlayReveal();
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Void] The Void is {voidPlayer.Data?.PlayerName}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Void] The Void is {voidPlayer.Data?.PlayerName}.");
             }
         }
 
@@ -225,7 +225,7 @@ namespace UnknownsCollection {
             if (!active || id != voidPlayerId) return;
             immunityUsed = true;
             pending = true;
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Void] the vote hit the Void - immunity spent, the exile screen will read void.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Void] the vote hit the Void - immunity spent, the exile screen will read void.");
         }
 
         // ---- Pick (host; the modifier has no draft entry) ----
@@ -309,7 +309,7 @@ namespace UnknownsCollection {
                     SendTriggered(voidPlayerId);
                     exiled = null;
                     tie = false;
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Void] ejection of the Void voided (host).");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Void] ejection of the Void voided (host).");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Void] voting-complete prefix failed: {e}");
                 }
@@ -373,12 +373,12 @@ namespace UnknownsCollection {
                 if (!UCAssetStore.AllReady("UnknownsCollection.Resources.task_eject_")) {
                     if (!loggedScenePending) {
                         loggedScenePending = true;
-                        UnknownsCollectionPlugin.Logger?.LogInfo("[Void] exile scene pictures not downloaded yet, plain screen stays.");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Void] exile scene pictures not downloaded yet, plain screen stays.");
                     }
                     return;
                 }
                 if (sceneDoc == null) {
-                    EjectEngine.Log = m => UnknownsCollectionPlugin.Logger?.LogInfo($"[Void] {m}");
+                    EjectEngine.Log = m => RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Void] {m}");
                     EjectSynth.Recorded = n => n is "growl" or "thud" or "whoosh" or "zap" ? UCAssets.GetClipByName("sfx_" + n) : null;
                     EjectEngine.Warn = m => UnknownsCollectionPlugin.Logger?.LogWarning($"[Void] {m}");
                     sceneDoc = EjectEngine.LoadDoc("eject_void.json");
@@ -389,7 +389,7 @@ namespace UnknownsCollection {
                 AppDomain.CurrentDomain.SetData(VoidSceneKey, true);
                 ec.StopAllCoroutines();
                 ec.StartCoroutine(EjectEngine.Play(run).WrapToIl2Cpp());
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Void] exile scene started (player {(run.P != null ? "shown" : "missing")}).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Void] exile scene started (player {(run.P != null ? "shown" : "missing")}).");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Void] exile scene failed, plain screen stays: {e}");
                 try { AppDomain.CurrentDomain.SetData(VoidSceneKey, false); } catch { }
@@ -429,7 +429,7 @@ namespace UnknownsCollection {
             burstUntil = 0f;
             noisyGhostText = null;
             if (!tickRegistered) { tickRegistered = true; UCFx.RegisterTick(Tick); UCFx.RegisterReset(StopStyling); }
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Void] exile line styled.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Void] exile line styled.");
         }
 
         // A sibling copy of the exile text object: same font, size and alignment, drawn a hair

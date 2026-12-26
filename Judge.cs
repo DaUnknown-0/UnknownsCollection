@@ -182,6 +182,19 @@ namespace UnknownsCollection {
             } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogError($"[Judge] SendSet failed: {e}"); }
         }
 
+        internal static PlayerControl AnyJudge() => judges.Count > 0 ? judges[0] : null;
+        internal static bool HasJudge(byte id) => judges.Exists(j => j != null && j.PlayerId == id);
+
+        /// <summary>Host: one Judge hands his role to another player (255: to nobody), the other Judges keep theirs.
+        /// The message clears who already overruled; the host decides about that and remembers it.</summary>
+        internal static void SendMove(byte from, byte to) {
+            var ids = judges.Where(j => j != null && j.PlayerId != from).Select(j => j.PlayerId).ToList();
+            var spent = used.Where(ids.Contains).ToList();
+            if (to != byte.MaxValue && !ids.Contains(to)) ids.Add(to);
+            SendSet(ids);
+            foreach (byte id in spent) used.Add(id);
+        }
+
         private static void ApplySet(IList<byte> ids) {
             judges.Clear();
             used.Clear();
@@ -193,7 +206,7 @@ namespace UnknownsCollection {
             if (p == null || IsJudge(p)) return;
             judges.Add(p);
             UCPromotion.Claim(id);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Judge] {p.Data?.PlayerName} is a Judge.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Judge] {p.Data?.PlayerName} is a Judge.");
         }
 
         public static void MarkFromDraft(byte playerId) => AddJudge(playerId);
@@ -258,7 +271,7 @@ namespace UnknownsCollection {
                 w.Write(SubRequest);
                 w.Write(target);
                 AmongUsClient.Instance.FinishRpcImmediately(w);
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Judge] overrule on {target} requested.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Judge] overrule on {target} requested.");
             } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogError($"[Judge] request failed: {e}"); }
         }
 
@@ -279,7 +292,7 @@ namespace UnknownsCollection {
             else if (TasksMissing(judge) > 0) why = $"{TasksMissing(judge)} more task(s) needed";
             else if (!Alive(target) || targetId == judgeId) why = "invalid target";
             if (why != null) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Judge] overrule {judgeId} -> {targetId} refused: {why}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Judge] overrule {judgeId} -> {targetId} refused: {why}.");
                 return false;
             }
 
@@ -323,7 +336,7 @@ namespace UnknownsCollection {
                 CancelVerdict(judgeId);
                 return false;
             }
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Judge] verdict: judge {judgeId} -> {targetId} ({(correct ? "evil" : "not evil")}), ejected {exiledId}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Judge] verdict: judge {judgeId} -> {targetId} ({(correct ? "evil" : "not evil")}), ejected {exiledId}.");
             return true;
         }
 
@@ -349,7 +362,7 @@ namespace UnknownsCollection {
             if (!overruled || verdictJudge != judgeId) return;
             ResetMeeting();
             used.Remove(judgeId);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Judge] verdict of {judgeId} taken back, the voting goes on.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Judge] verdict of {judgeId} taken back, the voting goes on.");
         }
 
         private static void ResetMeeting() {
@@ -371,7 +384,7 @@ namespace UnknownsCollection {
                 Swapper.charges = swapChargesAtStart;
                 VotingCompletePatch.refunds++;
                 ShowRefund();
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Judge] the swap was overruled, swap refunded ({Swapper.charges}).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Judge] the swap was overruled, swap refunded ({Swapper.charges}).");
             } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogError($"[Judge] swap refund failed: {e}"); }
         }
 
@@ -458,7 +471,7 @@ namespace UnknownsCollection {
                 int missing = TasksMissing(lp);
                 if (missing > 0) {
                     hud.TitleText.text = UCLocalization.Tr("uc.ui.judge.locked", missing);
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[Judge] gavel locked ({missing} task(s) missing).");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Judge] gavel locked ({missing} task(s) missing).");
                     return;
                 }
                 var p = Helpers.playerById(target);
@@ -508,7 +521,7 @@ namespace UnknownsCollection {
             public static bool Prefix([HarmonyArgument(1)] ref NetworkedPlayerInfo exiled, [HarmonyArgument(2)] ref bool tie) {
                 if (!overruled || ownCall) return true;
                 dropped++;
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Judge] a later vote count ({(exiled != null ? exiled.PlayerId.ToString() : "none")}) was dropped: the Judge already decided.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Judge] a later vote count ({(exiled != null ? exiled.PlayerId.ToString() : "none")}) was dropped: the Judge already decided.");
                 exiled = null;
                 tie = false;
                 return false;
@@ -573,7 +586,7 @@ namespace UnknownsCollection {
                         ? UCLocalization.Tr("uc.ui.judge.exile_ok", orig)
                         : UCLocalization.Tr("uc.ui.judge.exile_wrong", targetName, orig);
                     LastExileLine = __instance.completeString;
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[Judge] exile line: {LastExileLine}");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Judge] exile line: {LastExileLine}");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Judge] exile line failed: {e}");
                 }
@@ -667,7 +680,7 @@ namespace UnknownsCollection {
                     var p = Helpers.playerById(playerId);
                     if (p != null && !p.canBeErased()) return;   // TOR refused the erase
                     if (RemoveJudge(playerId))
-                        UnknownsCollectionPlugin.Logger?.LogInfo($"[Judge] {p?.Data?.PlayerName ?? playerId.ToString()} lost the Judge role (role change).");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Judge] {p?.Data?.PlayerName ?? playerId.ToString()} lost the Judge role (role change).");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Judge] erase postfix failed: {e}");
                 }

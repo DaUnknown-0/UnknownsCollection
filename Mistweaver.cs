@@ -155,7 +155,7 @@ namespace UnknownsCollection {
             active = mistweaver != null;
             if (!active) return;
             UCPromotion.Claim(id);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Mistweaver] The Mistweaver is {mistweaver.Data?.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Mistweaver] The Mistweaver is {mistweaver.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySet(playerId);
@@ -227,7 +227,7 @@ namespace UnknownsCollection {
             BuildFogObject(f);
             fogs.Add(f);
             fogsWoven++;
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Mistweaver] fog at ({at.x:0.0}, {at.y:0.0}), radius {r:0.##}, {dur:0.#} s.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Mistweaver] fog at ({at.x:0.0}, {at.y:0.0}), radius {r:0.##}, {dur:0.#} s.");
         }
 
         // ---- per-frame (UCFx tick) ----

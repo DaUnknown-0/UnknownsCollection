@@ -137,15 +137,17 @@ namespace UnknownsCollection {
         }
 
         private static void ApplySet(byte id, byte advisor) {
+            bool nextAdvisor = active && kingPlayerId == id && advisorId != byte.MaxValue;   // only the advisor changes
             king = Helpers.playerById(id);
             active = king != null;
             kingPlayerId = active ? id : byte.MaxValue;
             advisorId = active ? advisor : byte.MaxValue;
             advisorRoleText = null;
+            advisorDied = advisorLeft = meetingSinceLeft = false;
             captureAt = Time.time + 1f;   // the same intro frame still promotes other UC roles
             crownVip = false;
             if (!active) return;
-            UCPromotion.Claim(id);
+            UCPromotion.Claim(id, suppressFx: nextAdvisor);
 
             // The crown is the VIP - IN ADDITION to whoever TOR rolled (design decision 2026-09-06:
             // the rolled VIPs keep their tag, the option only guarantees that the King is one too).
@@ -167,12 +169,12 @@ namespace UnknownsCollection {
             if (AmHost()) {
                 try {
                     king.Data.RpcSetTasks(new Il2CppStructArray<byte>(0));
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[King] stripped {king.Data.PlayerName}'s tasks (server-visible).");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[King] stripped {king.Data.PlayerName}'s tasks (server-visible).");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[King] task strip failed: {e}");
                 }
             }
-            UnknownsCollectionPlugin.Logger?.LogInfo(
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                 $"[King] The King is {king.Data?.PlayerName}, advisor {Advisor()?.Data?.PlayerName ?? "none"}.");
         }
 
@@ -223,8 +225,27 @@ namespace UnknownsCollection {
         }
 
         private static float nextHostTick;
+        private static bool advisorDied, advisorLeft, meetingSinceLeft;   // host only
+
+        /// <summary>The advisor left the game: the King would hold nothing for the rest of the round, so he gets a new one
+        /// after the next meeting. A dead advisor stays the advisor, also when that player leaves afterwards.</summary>
+        private static void HostReplaceLostAdvisor() {
+            if (advisorId == byte.MaxValue || !IsAlive(king)) return;
+            if (!advisorLeft) {
+                var info = GameData.Instance?.GetPlayerById(advisorId);
+                if (info != null && !info.Disconnected) { advisorDied |= info.IsDead; return; }
+                if (advisorDied) return;
+                advisorLeft = true;
+            }
+            if (UCFast.InMeeting) { meetingSinceLeft = true; return; }
+            if (!meetingSinceLeft) return;
+            byte a = PickAdvisor(kingPlayerId);
+            if (a != byte.MaxValue) SendSet(kingPlayerId, a);
+        }
+
         private static void HostAppointAdvisorIfMissing() {
             if (!AmHost() || !active || king == null) return;
+            HostReplaceLostAdvisor();
             if (advisorId != byte.MaxValue) return;
             byte a = PickAdvisor(kingPlayerId);
             if (a == byte.MaxValue) return;
@@ -258,7 +279,7 @@ namespace UnknownsCollection {
                     // Shared with the lobby, but not written into the saved preset: the raise is a runtime
                     // consequence of the King, and stayed behind after the King was switched off (04.10.).
                     if (!menuRow) CustomOption.ShareOptionChange((uint)vip.id);
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[King] VIP modifier rate raised to 10 % (King Is Always The VIP is on).");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[King] VIP modifier rate raised to 10 % (King Is Always The VIP is on).");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogWarning($"[King] VIP rate clamp failed: {e.Message}");
                 }

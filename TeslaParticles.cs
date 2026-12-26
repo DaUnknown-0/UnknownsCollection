@@ -111,6 +111,7 @@ namespace UnknownsCollection {
             if (host.Exists()) return;
             // layer 11 like every TOR world object - the ship camera does not render Default
             host = new GameObject("TeslaSparks") { layer = 11 };
+            StreamPrivate.Hide(host);
             for (int i = 0; i < Count; i++) {
                 var go = new GameObject($"spark{i}") { layer = 11 };
                 go.transform.SetParent(host.transform);

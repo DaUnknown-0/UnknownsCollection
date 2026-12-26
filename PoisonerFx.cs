@@ -43,7 +43,7 @@ namespace UnknownsCollection {
         }
         private static readonly List<Effect> effects = new();
 
-        public static void SpawnCleanse(UnityEngine.Vector2 at) => Spawn(at, 0.9f, 15);
+        public static void SpawnCleanse(UnityEngine.Vector2 at, bool toHealer) => Spawn(at, 0.9f, 15, toHealer);
 
         public static void Tick() {
             if (effects.Count == 0) return;
@@ -68,9 +68,10 @@ namespace UnknownsCollection {
             effects.Clear();
         }
 
-        private static void Spawn(Vector2 at, float life, int count) {
+        private static void Spawn(Vector2 at, float life, int count, bool secret) {
             try {
                 var go = UCFx.NewFxRoot("PoisonerFx", at);
+                if (secret) StreamPrivate.Hide(go);
                 var e = new Effect {
                     go = go,
                     start = Time.time,

@@ -39,7 +39,7 @@ public class UnknownsCollectionPlugin : BasePlugin
 {
     public const string PluginGuid = "com.tormod.unknownscollection";
     public const string PluginName = "Unknown's Collection";
-    public const string PluginVersion = "1.6.0.6";
+    public const string PluginVersion = "1.7.0";
     public static readonly System.Version Version = System.Version.Parse(PluginVersion);
 
     // MODULE BYTES, not callIds (since the RPC consolidation).
@@ -511,6 +511,19 @@ public class UnknownsCollectionPlugin : BasePlugin
         } catch (Exception ex) {
             Logger.LogError($"Failed to register Unknown's Collection in Mod Manager: {ex}");
         }
+    }
+
+    /// <summary>Writes the lines RoundLog kept during the round (roles, deaths, targets), once nothing is secret any more.</summary>
+    [HarmonyPatch]
+    internal static class RoundLogFlushPatch
+    {
+        [HarmonyPatch(typeof(AmongUsClient), nameof(AmongUsClient.OnGameEnd))]
+        [HarmonyPostfix]
+        public static void Ended() => RoundLog.Flush();
+
+        [HarmonyPatch(typeof(AmongUsClient), nameof(AmongUsClient.OnGameJoined))]
+        [HarmonyPostfix]
+        public static void Joined() => RoundLog.Flush();
     }
 
     // PingTracker version line (top corner). Uses the shared vX.Y.Z(.W) formatter so a CI test build

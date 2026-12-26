@@ -184,7 +184,7 @@ namespace UnknownsCollection {
             // Antidote charges are a PER-GAME budget for the Medic. Set them exactly once, here - they
             // used to refill every meeting (the line sat in MeetingStartPatch), which made the option a no-op.
             antidoteUsesLeft = AntidoteChargesValue();
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Poisoner] The Poisoner is {poisoner.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Poisoner] The Poisoner is {poisoner.Data?.PlayerName}.");
         }
 
         private static void ApplyMarkBody(byte victimId) {
@@ -232,11 +232,11 @@ namespace UnknownsCollection {
             bool localIsTarget = me != null && me.PlayerId == targetId;
             if (localIsMedic || localIsTarget) {
                 var target = Helpers.playerById(targetId);
-                if (target != null) PoisonerFx.SpawnCleanse(target.GetTruePosition());
-                UCAssets.PlayPoisonerAntidote();
+                if (target != null) PoisonerFx.SpawnCleanse(target.GetTruePosition(), localIsMedic);
+                if (localIsTarget || !StreamPrivate.MuteSound) UCAssets.PlayPoisonerAntidote();   // on the healer it names the role
             }
 
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Poisoner] Antidote used on player {targetId}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Poisoner] Antidote used on player {targetId}.");
         }
 
         private static void ApplyPoisonDeath(byte targetId) {
@@ -277,7 +277,7 @@ namespace UnknownsCollection {
                 bool poisonerHere = poisoner != null;   // Unity null after a disconnect
                 if (lp != null && (lp.PlayerId == targetId || (poisonerHere && lp.PlayerId == poisoner.PlayerId)))
                     UCKillOverlay.PlayFor(UCKillOverlay.Kind.Poisoner, poisonerHere ? poisoner.Data : null, target.Data);
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Poisoner] Player {targetId} died from poison (no body).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Poisoner] Player {targetId} died from poison (no body).");
             }
             poisonedReporters.Remove(targetId);
         }
@@ -368,7 +368,7 @@ namespace UnknownsCollection {
                     // Runs after every other intro pick (UCPromotion.LatePickers), so a Paramedic of
                     // this round is already known here.
                     if ((NeedsHealer == null || NeedsHealer.getBool()) && Healer() == null) {
-                        UnknownsCollectionPlugin.Logger?.LogInfo("[Poisoner] not rolled: no Medic or Paramedic in play.");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Poisoner] not rolled: no Medic or Paramedic in play.");
                         return;
                     }
                     var candidates = PlayerControl.AllPlayerControls.ToArray().Where(UCPromotion.IsPlainImpostor).ToList();

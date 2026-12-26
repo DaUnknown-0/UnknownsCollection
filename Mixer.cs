@@ -129,6 +129,9 @@ namespace UnknownsCollection {
             public Func<PlayerControl> Holder;        // UC: the role's static; TOR: null (RoleInfo decides)
             public Action<byte> UcSet;                // UC: SendSet (255 = take it away)
             public Action UcResidue;                  // UC: what SendSet(255) leaves lying around
+            public Action UcClear;                    // UC roles without a UcSet: take it away (Sidekick, Eraser)
+            public Func<byte, bool> UcHas;            // UC roles with several holders (Judge); null: Holder decides
+            public Action<byte, byte> UcMove;         // UC roles that need to know the old holder: (from, to)
             public bool InPool = true;                // false: known for team/killer/clearing, never handed out
         }
 
@@ -138,8 +141,16 @@ namespace UnknownsCollection {
             new PoolRole { Name = TorName(id), Team = team, Tor = id, Rate = rate, InPool = inPool };
 
         private static PoolRole Uc(string name, Team team, Func<CustomOption> rate, Func<PlayerControl> holder, Action<byte> set,
-                                   Action residue = null, bool inPool = true) =>
-            new PoolRole { Name = name, Team = team, Rate = rate, Holder = holder, UcSet = set, UcResidue = residue, InPool = inPool };
+                                   Action residue = null, bool inPool = true, Action clear = null) =>
+            new PoolRole { Name = name, Team = team, Rate = rate, Holder = holder, UcSet = set, UcResidue = residue, InPool = inPool, UcClear = clear };
+
+        private static bool Holds(PoolRole r, byte playerId) {
+            try {
+                if (r.UcHas != null) return r.UcHas(playerId);
+                var h = r.Holder?.Invoke();
+                return h != null && h.PlayerId == playerId;
+            } catch { return false; }
+        }
 
         private static string TorName(RoleId id) {
             try { if (RoleInfo.roleInfoById.TryGetValue(id, out var ri) && ri != null) return ri.name; } catch { }
@@ -202,8 +213,14 @@ namespace UnknownsCollection {
                 Uc("Beacon", Team.Crew, () => Beacon.SpawnRate, () => Beacon.beacon, Beacon.SendSetBeacon),
                 Uc("Witness", Team.Crew, () => Witness.SpawnRate, () => Witness.witness, Witness.SendSetWitness),
                 Uc("Siphoner", Team.Crew, () => Siphoner.SpawnRate, () => Siphoner.siphoner, Siphoner.SendSetSiphoner),
-                Uc("King", Team.Crew, () => King.SpawnRate, () => King.king, null, inPool: false),
-                Uc("Mixer", Team.Crew, () => SpawnRate, () => mixer, null, inPool: false),
+                Uc("Bellringer", Team.Crew, () => Bellringer.SpawnRate, () => Bellringer.bellringer, Bellringer.SendSet),
+                new PoolRole { Name = "Judge", Team = Team.Crew, Rate = () => Judge.SpawnRate, Holder = Judge.AnyJudge, UcHas = Judge.HasJudge,
+                               UcSet = id => Judge.SendSet(id == byte.MaxValue ? new List<byte>() : new List<byte> { id }), UcMove = Judge.SendMove },
+                // The Hunter is a promoted Sheriff and belongs to the Werewolf's round: never handed out,
+                // but taken away with the rest, and a Follower or Shifter takes him over.
+                Uc("Hunter", Team.Crew, () => null, () => Hunter.hunter, Hunter.SendMoveHunter, inPool: false),
+                Uc("King", Team.Crew, () => King.SpawnRate, () => King.king, null, inPool: false, clear: () => King.SendSet(byte.MaxValue, byte.MaxValue)),
+                Uc("Mixer", Team.Crew, () => SpawnRate, () => mixer, null, inPool: false, clear: () => SendSet(byte.MaxValue)),
                 // UC impostors
                 Uc("Tesla", Team.Impostor, () => Tesla.SpawnRate, () => Tesla.tesla, Tesla.SendSetTesla, Tesla.SendClear),
                 Uc("Saboteur", Team.Impostor, () => Saboteur.SpawnRate, () => Saboteur.saboteur, Saboteur.SendSetSaboteur,
@@ -218,16 +235,23 @@ namespace UnknownsCollection {
                 Uc("Faker", Team.Impostor, () => Faker.SpawnRate, () => Faker.faker, Faker.SendSet),
                 Uc("Auditor", Team.Impostor, () => Auditor.SpawnRate, () => Auditor.auditor, Auditor.SendSetAuditor),
                 Uc("Cursed Pirate", Team.Impostor, () => CursedPirate.SpawnRate, () => CursedPirate.pirate, CursedPirate.SendSet),
+                Uc("Mistweaver", Team.Impostor, () => Mistweaver.SpawnRate, () => Mistweaver.mistweaver, Mistweaver.SendSet),
                 Uc("Maniac", Team.Impostor, () => Maniac.SpawnRate, () => Maniac.maniac, Maniac.SendSetManiac, Maniac.SendClear, inPool: false),
-                Uc("Werewolf", Team.Impostor, () => Werewolf.SpawnRate, () => Werewolf.werewolf, null, inPool: false),
+                Uc("Werewolf", Team.Impostor, () => Werewolf.SpawnRate, () => Werewolf.werewolf, null, inPool: false,
+                   clear: () => Werewolf.SendSetWerewolf(byte.MaxValue, 0)),
                 // UC neutrals
                 Uc("Bug", Team.Neutral, () => Bug.SpawnRate, () => Bug.bug, Bug.SendSetBug),
                 Uc("Copycat", Team.Neutral, () => Copycat.SpawnRate, () => Copycat.copycat, Copycat.SendSetCopycat),
-                Uc("Collector", Team.Neutral, () => Collector.SpawnRate, () => Collector.collector, null, inPool: false),
-                Uc("Pelican", Team.Neutral, () => Pelican.SpawnRate, () => Pelican.pelican, null, inPool: false),
-                Uc("Necromancer", Team.Neutral, () => Necromancer.SpawnRate, () => Necromancer.necromancer, null, inPool: false),
-                Uc("Stalker", Team.Neutral, () => Stalker.SpawnRate, () => Stalker.stalker, null, inPool: false),
-                Uc("Follower", Team.Neutral, () => Follower.SpawnRate, () => Follower.follower, null, inPool: false),
+                Uc("Collector", Team.Neutral, () => Collector.SpawnRate, () => Collector.collector, null, inPool: false,
+                   clear: () => Collector.SendSetCollector(byte.MaxValue)),
+                Uc("Pelican", Team.Neutral, () => Pelican.SpawnRate, () => Pelican.pelican, null, inPool: false,
+                   clear: () => Pelican.SendSetPelican(byte.MaxValue, 0)),
+                Uc("Necromancer", Team.Neutral, () => Necromancer.SpawnRate, () => Necromancer.necromancer, null, inPool: false,
+                   clear: () => Necromancer.SendSetNecromancer(byte.MaxValue)),
+                Uc("Stalker", Team.Neutral, () => Stalker.SpawnRate, () => Stalker.stalker, null, inPool: false,
+                   clear: () => Stalker.SendSet(byte.MaxValue, byte.MaxValue)),
+                Uc("Follower", Team.Neutral, () => Follower.SpawnRate, () => Follower.follower, null, inPool: false,
+                   clear: () => Follower.SendSetFollower(byte.MaxValue)),
             };
             return table;
         }
@@ -238,11 +262,7 @@ namespace UnknownsCollection {
         /// <summary>The player's main role: a UC role first (UC tags sit over TOR's plain roles), then TOR's.</summary>
         private static (string Name, Team Team, PoolRole Entry) RoleOf(PlayerControl p) {
             foreach (var r in Table())
-                if (r.Holder != null) {
-                    PlayerControl h = null;
-                    try { h = r.Holder(); } catch { }
-                    if (h != null && h.PlayerId == p.PlayerId) return (r.Name, r.Team, r);
-                }
+                if (r.Holder != null && Holds(r, p.PlayerId)) return (r.Name, r.Team, r);
             RoleInfo main = null;
             try { main = RoleInfo.getRoleInfoForPlayer(p, false)?.FirstOrDefault(i => i != null && !i.isModifier); } catch { }
             bool imp = p.Data?.Role != null && p.Data.Role.IsImpostor;
@@ -262,15 +282,44 @@ namespace UnknownsCollection {
         internal static bool TryUcRole(byte playerId, out string name, out bool impostor, out Action<byte> set, out Action residue) {
             name = null; impostor = false; set = null; residue = null;
             foreach (var r in Table()) {
-                if (r.Holder == null) continue;
-                PlayerControl h = null;
-                try { h = r.Holder(); } catch { }
-                if (h == null || h.PlayerId != playerId) continue;
-                name = r.Name; impostor = r.Team == Team.Impostor; set = r.UcSet; residue = r.UcResidue;
+                if (r.Holder == null || !Holds(r, playerId)) continue;
+                var move = r.UcMove;
+                name = r.Name; impostor = r.Team == Team.Impostor; residue = r.UcResidue;
+                set = move != null ? to => move(playerId, to) : r.UcSet;
                 return set != null;
             }
             return false;
         }
+
+        /// <summary>For the Shifter: which role of this mod the player holds. crew: it is a crew role, set: how it moves on
+        /// (null: it cannot). False: none.</summary>
+        internal static bool TryUcCrewRole(byte playerId, out string name, out bool crew, out Action<byte> set, out Action residue) {
+            crew = false;
+            TryUcRole(playerId, out name, out _, out set, out residue);
+            string n = name;
+            if (n != null) crew = Table().Exists(r => r.Holder != null && r.Name == n && r.Team == Team.Crew);
+            return n != null;
+        }
+
+        /// <summary>Host: takes every role of this mod away from the player (Sidekick, Eraser; see UCRoleLoss), with the
+        /// role's own message to everybody. The count, and the names for the log.</summary>
+        internal static int TakeAwayAll(byte playerId, out string names) {
+            names = "";
+            int n = 0;
+            foreach (var r in Table()) {
+                if (r.Holder == null || !Holds(r, playerId)) continue;
+                if (r.UcSet == null && r.UcClear == null) continue;
+                try { r.UcResidue?.Invoke(); } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogWarning($"[RoleLoss] {r.Name} residue: {e.Message}"); }
+                try {
+                    if (r.UcMove != null) r.UcMove(playerId, byte.MaxValue);
+                    else if (r.UcSet != null) r.UcSet(byte.MaxValue);
+                    else r.UcClear();
+                    names += (n++ > 0 ? ", " : "") + r.Name;
+                } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogError($"[RoleLoss] {r.Name}: {e}"); }
+            }
+            return n;
+        }
+
 
         private static bool IsKiller(PlayerControl p, string name, Team team) =>
             team == Team.Impostor || NeutralKillers.Contains(name);
@@ -423,7 +472,7 @@ namespace UnknownsCollection {
             mixesLeft = Mathf.RoundToInt(Mixes?.getFloat() ?? 3f);
             if (!active) return;
             UCPromotion.Claim(id);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Mixer] The Mixer is {mixer.Data?.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Mixer] The Mixer is {mixer.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySet(playerId);
@@ -444,7 +493,7 @@ namespace UnknownsCollection {
             else if (!Alive(target) || target.PlayerId == senderId) why = "bad target";
             else if (pending.Contains(targetId)) why = "already mixed";
             if (why != null) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Mixer] mix of {target?.Data?.PlayerName ?? targetId.ToString()} refused: {why}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Mixer] mix of {target?.Data?.PlayerName ?? targetId.ToString()} refused: {why}.");
                 // the real Mixer counted this mix down already: give him the host's number back
                 if (active && mixer != null && mixer.PlayerId == senderId) {
                     byte left = (byte)Mathf.Clamp(hostMixesLeft, 0, 255);
@@ -456,7 +505,7 @@ namespace UnknownsCollection {
             hostMixesLeft--;
             if (IsLocalMixer()) mixesLeft = hostMixesLeft;
             pending.Add(targetId);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Mixer] {target.Data.PlayerName} mixed, effective after the next meeting ({hostMixesLeft} left).");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Mixer] {target.Data.PlayerName} mixed, effective after the next meeting ({hostMixesLeft} left).");
         }
 
         // ====================================================================
@@ -654,17 +703,17 @@ namespace UnknownsCollection {
             var guessed = Helpers.playerById(guessedId);
             // Backstop for the click-side Medic rule above: refuse without using the shot up.
             if (hud != null && revengeHolders.Contains(shooterId) && MedicBlocksShot(guessedId)) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Mixer] revenge shot at the Medic-shielded {guessed?.Data?.PlayerName} refused.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Mixer] revenge shot at the Medic-shielded {guessed?.Data?.PlayerName} refused.");
                 return;
             }
             if (hud == null || !revengeHolders.Remove(shooterId) || !Alive(shooter) || !Alive(guessed) || guessedId == shooterId) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Mixer] revenge shot of {shooter?.Data?.PlayerName ?? shooterId.ToString()} refused.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Mixer] revenge shot of {shooter?.Data?.PlayerName ?? shooterId.ToString()} refused.");
                 return;
             }
             if (hud.state == MeetingHud.VoteStates.Results || hud.state == MeetingHud.VoteStates.Proceeding) return;
             bool hit = mixer != null && guessedId == mixer.PlayerId;
             byte dying = hit ? guessedId : shooterId;
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Mixer] revenge: {shooter.Data.PlayerName} shoots at {guessed.Data.PlayerName} - {(hit ? "the Mixer dies" : "wrong, the shooter dies")}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Mixer] revenge: {shooter.Data.PlayerName} shoots at {guessed.Data.PlayerName} - {(hit ? "the Mixer dies" : "wrong, the shooter dies")}.");
             Broadcast(SubShoot, w => { w.Write(shooterId); w.Write(dying); w.Write(guessedId); }, () => ApplyShoot(shooterId, dying, guessedId));
         }
 
@@ -743,7 +792,7 @@ namespace UnknownsCollection {
                 // spent in silence, e.g. on a killer voted out in the same meeting).
                 hostMixesLeft++;
                 byte leftD = (byte)Mathf.Clamp(hostMixesLeft, 0, 255);
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Mixer] {p?.Data?.PlayerName ?? targetId.ToString()} died before the mix took hold - mix refunded.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Mixer] {p?.Data?.PlayerName ?? targetId.ToString()} died before the mix took hold - mix refunded.");
                 Broadcast(SubResult, w => { w.Write(targetId); w.Write(ResultDied); w.Write(leftD); w.Write(""); }, () => ApplyResult(targetId, ResultDied, leftD, ""));
                 return;
             }
@@ -756,20 +805,18 @@ namespace UnknownsCollection {
             if (next != null) {
                 // take the old role away: a UC tag through its own SendSet(255), TOR's roles in one message
                 foreach (var r in Table()) {
-                    if (r.Holder == null || r.UcSet == null) continue;
-                    PlayerControl h = null;
-                    try { h = r.Holder(); } catch { }
-                    if (h == null || h.PlayerId != targetId) continue;
+                    if (r.Holder == null || r.UcSet == null || !Holds(r, targetId)) continue;
                     try { r.UcResidue?.Invoke(); } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogWarning($"[Mixer] {r.Name} residue: {e.Message}"); }
-                    r.UcSet(byte.MaxValue);
+                    if (r.UcMove != null) r.UcMove(targetId, byte.MaxValue); else r.UcSet(byte.MaxValue);
                 }
+                UCRoleLoss.Raise(targetId, UCRoleLoss.Cause.Mixer);   // roles of other mods (Halloween)
                 byte torRole = next.Holder == null ? (byte)next.Tor : byte.MaxValue;
                 Broadcast(SubTorSwap, w => { w.Write(targetId); w.Write(torRole); }, () => ApplyTorSwap(targetId, torRole));
                 if (next.Holder != null) next.UcSet(targetId);
                 try { GameData.Instance?.RecomputeTaskCounts(); } catch { }
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Mixer] {p.Data.PlayerName}: {oldName} -> {next.Name}{(killer ? " (killer)" : "")}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Mixer] {p.Data.PlayerName}: {oldName} -> {next.Name}{(killer ? " (killer)" : "")}.");
             } else {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Mixer] {p.Data.PlayerName} ({oldName}): no free {team} role{(erasable ? "" : " (cannot be erased)")} - mix refunded.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Mixer] {p.Data.PlayerName} ({oldName}): no free {team} role{(erasable ? "" : " (cannot be erased)")} - mix refunded.");
             }
 
             // the outcome for the Mixer and the target

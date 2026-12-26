@@ -335,7 +335,7 @@ namespace UnknownsCollection {
             }
             UCPromotion.Claim(id);
             ApplySetTarget(target);
-            UnknownsCollectionPlugin.Logger?.LogInfo(
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                 $"[Stalker] The Stalker is {stalker.Data?.PlayerName}, target {Target()?.Data?.PlayerName ?? "?"}.");
         }
 
@@ -346,7 +346,7 @@ namespace UnknownsCollection {
             if (complete) {
                 complete = false;
                 if (IsLocalStalker()) progress = (TargetDeath?.getSelection() ?? 0) == 1 ? NeedSeconds() * 0.5f : 0f;
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Stalker] new target after 100 % - stalking starts over.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Stalker] new target after 100 % - stalking starts over.");
             }
             targetId = id;
             meterRemaining = -1;
@@ -387,7 +387,7 @@ namespace UnknownsCollection {
                     strikeButton.Timer = 0f;   // the first strike is available at once
                 }
             }
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Stalker] 100 % - the Stalker is ready to strike.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Stalker] 100 % - the Stalker is ready to strike.");
         }
 
         // The target died too early: either TOR's Pursuer promotion (Lawyer path) or a fresh target.
@@ -401,7 +401,7 @@ namespace UnknownsCollection {
                 if (wasLocal) {
                     try { HudManager.Instance?.Chat?.AddChat(PlayerControl.LocalPlayer, UCLocalization.Tr("uc.ui.stalker.role_ends")); } catch { }
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Stalker] target died early, Pursuer slot taken and no new target - the role ends.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Stalker] target died early, Pursuer slot taken and no new target - the role ends.");
                 return;
             }
             if (mode == 0) {
@@ -418,7 +418,7 @@ namespace UnknownsCollection {
                             hud.Chat.AddChat(PlayerControl.LocalPlayer, UCLocalization.Tr("uc.ui.stalker.became_pursuer"));
                     } catch { }
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Stalker] target died early - the Stalker is the Pursuer now.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Stalker] target died early - the Stalker is the Pursuer now.");
             }
         }
 
@@ -753,7 +753,7 @@ namespace UnknownsCollection {
                     // flashlight setup on the CLONE only - the player's own light stays TOR's.
                     try { me.SetFlashlightInputMethod(); } catch { }
                     coneLight.SetupLightingForGameplay(true, Width(), me.TargetFlashlight.transform);
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Stalker] cone light created.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Stalker] cone light created.");
                 }
                 // Reach follows the live crew radius (sabotage shrinks both, in step).
                 float reach = CrewRadius() * Reach();
@@ -844,7 +844,7 @@ namespace UnknownsCollection {
                 if (!IsAlive(stalker)) return;   // a dead Stalker does not win
                 if (Time.time < nextWinTry) return;
                 nextWinTry = Time.time + 2f;
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Stalker] the target is dead - the Stalker wins.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Stalker] the target is dead - the Stalker wins.");
                 GameManager.Instance.RpcEndGame((GameOverReason)StalkerWinReason, false);
                 return;
             }
@@ -886,7 +886,7 @@ namespace UnknownsCollection {
                     if ((int)endReason == StalkerWinReason || !IsTeamWin(endReason)) return;
                     var target = Target();
                     if (target == null || target.Data == null || target.Data.Disconnected || !target.Data.IsDead) return;
-                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                         $"[Stalker] end reason {(int)endReason} arrived with the target dead - the Stalker wins instead.");
                     endReason = (GameOverReason)StalkerWinReason;
                 } catch (Exception e) {
@@ -932,7 +932,7 @@ namespace UnknownsCollection {
                             EndGameResult.CachedWinners.Add(new CachedPlayerData(p.Data));
                     }
                     SetWinCondition(15); // Necromancer 14
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Stalker] The Stalker wins!");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Stalker] The Stalker wins!");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Stalker] OnGameEnd failed: {e}");
                 }

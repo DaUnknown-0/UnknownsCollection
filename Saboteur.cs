@@ -288,7 +288,7 @@ namespace UnknownsCollection {
             // opens after the intro), so a hard clear is always safe here.
             SaboteurTrap.Clear();
             if (active)
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Saboteur] The Saboteur is {saboteur.Data?.PlayerName}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Saboteur] The Saboteur is {saboteur.Data?.PlayerName}.");
         }
 
         private static void ApplyClear() {
@@ -568,7 +568,7 @@ namespace UnknownsCollection {
             sabotagedActive = true;
             sabotagedX = x;
             sabotagedY = y;
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Saboteur] console sabotaged at ({x:F2}, {y:F2}).");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Saboteur] console sabotaged at ({x:F2}, {y:F2}).");
             // Local-only confirmation for the Saboteur who just spent a token marking it: a short blip
             // plus a continuous pulsing marker anchored at the console. This applier runs on EVERY client
             // (RPC broadcast), so the gate below is what keeps it exclusive to the Saboteur - SaboteurKillFx
@@ -651,11 +651,11 @@ namespace UnknownsCollection {
         private static void HostHandleRequestKill(byte victimId, float x, float y) {
             if (AmongUsClient.Instance == null || !AmongUsClient.Instance.AmHost) return;
             if (!active || !sabotagedActive || killUsedThisRound) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Saboteur] kill request rejected: active={active} sabotaged={sabotagedActive} killUsed={killUsedThisRound}");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Saboteur] kill request rejected: active={active} sabotaged={sabotagedActive} killUsed={killUsedThisRound}");
                 return;
             }
             if (AliveCount() < (MinAliveForKill?.getFloat() ?? 4f)) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Saboteur] kill request rejected: alive {AliveCount()} < min {MinAliveForKill?.getFloat()}");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Saboteur] kill request rejected: alive {AliveCount()} < min {MinAliveForKill?.getFloat()}");
                 return;
             }
 
@@ -665,7 +665,7 @@ namespace UnknownsCollection {
             // The Forgotten Fixes kill shields (newcomer, spawn protection, early death) cover this kill
             // too, as they do the Maniac's blast (review 2026-10-02). The trap stays armed.
             if (UCShieldBridge.IsKillProtected(victimId)) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Saboteur] kill request rejected: {victim.Data?.PlayerName} holds a kill shield.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Saboteur] kill request rejected: {victim.Data?.PlayerName} holds a kill shield.");
                 return;
             }
             // Sanity: the reported position must match the stored console. Same tolerance the victim's own
@@ -680,7 +680,7 @@ namespace UnknownsCollection {
                 // "[!] SABOTAGED" for a trap that can never fire again. In practice HandleSaboteurDeath
                 // (below) already clears this the instant the Saboteur dies, so this is mostly a defensive
                 // fallback for races where a request lands before that hook ran.
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Saboteur] kill request ignored: Saboteur is dead.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Saboteur] kill request ignored: Saboteur is dead.");
                 SendClearSabotage();
                 return;
             }
@@ -699,7 +699,7 @@ namespace UnknownsCollection {
                 attempt = MurderAttemptResult.PerformKill;
             }
             if (attempt == MurderAttemptResult.BlankKill) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Saboteur] kill request absorbed by {victim.Data?.PlayerName}'s armor; trap used up.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Saboteur] kill request absorbed by {victim.Data?.PlayerName}'s armor; trap used up.");
                 killUsedThisRound = true;
                 // every client has to know, or the Saboteur's button stays lit and he buys tokens the host
                 // turns down (ApplyKillFx sets it on the success path; audit 21.10.)
@@ -708,11 +708,11 @@ namespace UnknownsCollection {
                 return;
             }
             if (attempt != MurderAttemptResult.PerformKill) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Saboteur] kill request rejected: {victim.Data?.PlayerName} is shielded ({attempt}).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Saboteur] kill request rejected: {victim.Data?.PlayerName} is shielded ({attempt}).");
                 return;
             }
 
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Saboteur] kill request ACCEPTED for victim {victim.Data?.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Saboteur] kill request ACCEPTED for victim {victim.Data?.PlayerName}.");
             killUsedThisRound = true;
             byte killerId = saboteur.PlayerId;
             SendKillFx(victimId);                 // FX first (everywhere)
@@ -752,12 +752,12 @@ namespace UnknownsCollection {
             // this hook for the same synced death, so each clears its own copy.
             if (SaboteurTrap.ActiveCount > 0) {
                 SaboteurTrap.Clear();
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Saboteur] Saboteur died - his traps are cleared.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Saboteur] Saboteur died - his traps are cleared.");
             }
             if (AmongUsClient.Instance == null || !AmongUsClient.Instance.AmHost) return;
             if (!sabotagedActive) return;
 
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Saboteur] Saboteur died with an active sabotage - clearing it.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Saboteur] Saboteur died with an active sabotage - clearing it.");
             SendClearSabotage();
         }
 
@@ -965,7 +965,7 @@ namespace UnknownsCollection {
                 bool fresh = lastUsedConsole.Exists() && (Time.time - lastUsedConsoleTime) <= ConsoleUseFreshnessWindow;
                 bool atSabotagedConsole = fresh && Vector2.Distance(
                     (Vector2)lastUsedConsole.WorldPos(), new Vector2(sabotagedX, sabotagedY)) < 0.01f;
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Saboteur] task step completed (prog {lastProgress}->{prog}); lastUsedConsole=" +
                     $"{(lastUsedConsole.Exists() ? lastUsedConsole.name : "null")} fresh={fresh} atSabotagedConsole={atSabotagedConsole}");
                 if (atSabotagedConsole) {

@@ -146,7 +146,7 @@ namespace UnknownsCollection {
             beacon = Helpers.playerById(id);
             active = beacon != null;
             if (active) UCPromotion.Claim(id);
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Beacon] The Beacon is {beacon.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Beacon] The Beacon is {beacon.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySetBeacon(playerId);

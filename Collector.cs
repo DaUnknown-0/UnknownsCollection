@@ -228,8 +228,9 @@ namespace UnknownsCollection {
             active = collector != null;
             collectorPlayerId = active ? id : byte.MaxValue;
             collected = 0;
+            if (!active) CollectorRelics.Clear();      // nobody is left to pick them up (Sidekick, Eraser)
             if (active) UCPromotion.Claim(id);
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Collector] The Collector is {collector.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Collector] The Collector is {collector.Data?.PlayerName}.");
         }
 
         private static void ApplyCollect(int relicId) {
@@ -249,7 +250,7 @@ namespace UnknownsCollection {
             // Quiet glitter for EVERYONE near the relic - the deliberate counterplay tell.
             UCAssets.PlayRelicPickup(at);
             if (IsLocalCollector())
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Collector] Collected {collected}/{NeededCount()}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Collector] Collected {collected}/{NeededCount()}.");
             // Instant win happens in TryInstantWin (HudUpdate): a single RpcEndGame here proved
             // fragile - the bypass test-freeze swallowed it and the win was lost for the round.
         }
@@ -261,7 +262,7 @@ namespace UnknownsCollection {
             if ((WinMode?.getSelection() ?? 0) != 0 || !HasAllRelics() || !IsAlive(collector)) return;
             if (Time.time < nextWinTry) return;
             nextWinTry = Time.time + 2f;
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Collector] All relics collected - instant win.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Collector] All relics collected - instant win.");
             GameManager.Instance.RpcEndGame((GameOverReason)CollectorWinReason, false);
         }
 
@@ -333,6 +334,8 @@ namespace UnknownsCollection {
             // the live button working (OnClick lambdas use the statics directly) but killed all
             // logic gated on "collectButton != null" - the channel never progressed or aborted.
             CollectorRelics.Clear();
+            reachable = null;
+            reachableBuilt = false;
             // NOTE: winnerCollectorId deliberately survives (read after reset at game end, like Bug).
         }
 
@@ -420,8 +423,41 @@ namespace UnknownsCollection {
         private static Vector2 RandomAnchorOffset() =>
             new Vector2((float)(rnd.NextDouble() - 0.5) * 1.6f, (float)(rnd.NextDouble() - 0.5) * 1.6f);
 
+        // Can a player get there? The offset used to be added blindly, so on the bigger maps 18 to 33 percent of the
+        // relics ended up behind a wall or outside, and a round could be lost for the Collector before it began. The grid
+        // is built once per round, with the doors still open.
+        private static Func<Vector2, bool> reachable;
+        private static bool reachableBuilt;
+
+        private static Func<Vector2, bool> Reachable() {
+            if (!reachableBuilt) { reachableBuilt = true; reachable = Sleepwalker.ReachTest(); }
+            return reachable;
+        }
+
+        /// A spot next to the anchor a player can walk to, or null when 12 tries found none. Without a grid (Submerged)
+        /// every offset is taken, as before.
+        private static Vector2? SpotNear(Vector2 anchor) {
+            var ok = Reachable();
+            if (ok == null) return anchor + RandomAnchorOffset();
+            for (int i = 0; i < 12; i++) {
+                var p = anchor + RandomAnchorOffset();
+                if (ok(p)) return p;
+            }
+            return null;
+        }
+
         private static List<UnityEngine.Vector2> PickRelicPositions(int count) {
             var anchors = CollectAnchors();
+            // drop what nobody can reach first, the rest is picked as before
+            var spots = new Dictionary<Vector2, Vector2>();
+            foreach (var a in anchors)
+                if (!spots.ContainsKey(a) && SpotNear(a) is Vector2 spot) spots[a] = spot;
+            if (spots.Count >= count) {
+                int before = anchors.Count;
+                anchors.RemoveAll(a => !spots.ContainsKey(a));
+                if (before != anchors.Count)
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Collector] {before - anchors.Count} of {before} places have no spot a player can reach, left out.");
+            }
             var picked = new List<UnityEngine.Vector2>();
             // Relaxing pairwise spread. Starting at 10 units effectively FORCED the same picks every
             // round: with 6 relics only the map-extreme consoles satisfy 10u pairwise on Polus-sized
@@ -437,7 +473,7 @@ namespace UnknownsCollection {
             }
             // Random offset so relics don't sit exactly inside console sprites.
             for (int i = 0; i < picked.Count; i++)
-                picked[i] += RandomAnchorOffset();
+                picked[i] = spots.TryGetValue(picked[i], out var spot) ? spot : picked[i] + RandomAnchorOffset();
             return picked;
         }
 
@@ -449,8 +485,8 @@ namespace UnknownsCollection {
             var existing = CollectorRelics.CurrentPositions();
             foreach (float minDist in new[] { 7f, 5f, 3f, 0f })
                 foreach (var a in anchors)
-                    if (!existing.Any(p => Vector2.Distance(p, a) < minDist))
-                        return a + RandomAnchorOffset();
+                    if (!existing.Any(p => Vector2.Distance(p, a) < minDist) && SpotNear(a) is Vector2 spot)
+                        return spot;
             return anchors[0] + RandomAnchorOffset();
         }
 
@@ -482,7 +518,7 @@ namespace UnknownsCollection {
                     extraRelicsGranted++;
                     var pos = PickExtraRelicPosition();
                     if (pos == null) return;
-                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                         $"[Collector] {count} counted crew tasks -> extra relic {relicIdCounter}.");
                     SendSpawnExtra(relicIdCounter++, pos.Value);
                 }
@@ -516,7 +552,7 @@ namespace UnknownsCollection {
                     collectButton = new TheOtherRoles.Objects.CustomButton(
                         () => {
                             if (channeling) {
-                                UnknownsCollectionPlugin.Logger?.LogInfo("[Collector] channel cancelled by button press.");
+                                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Collector] channel cancelled by button press.");
                                 channeling = false;
                                 return;
                             }
@@ -525,11 +561,11 @@ namespace UnknownsCollection {
                             if (relic == null) {
                                 var any = CollectorRelics.NearestRelic(herePos, float.MaxValue);
                                 if (any != null)
-                                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                                         $"[Collector] collect pressed - nearest relic is {Vector2.Distance(herePos, any.pos):F1}u away (range {CollectRange}).");
                                 return;
                             }
-                            UnknownsCollectionPlugin.Logger?.LogInfo(
+                            RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                                 $"[Collector] channel started on relic {relic.id} ({Vector2.Distance(herePos, relic.pos):F1}u away).");
                             channeling = true;
                             channelStart = Time.time;
@@ -588,7 +624,7 @@ namespace UnknownsCollection {
                                            || UCFast.Me.Info().IsDead;
                             if (moved || relicGone || blocked) {
                                 channeling = false;
-                                UnknownsCollectionPlugin.Logger?.LogInfo(
+                                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                                     $"[Collector] channel aborted (moved={moved}, relicGone={relicGone}, blocked={blocked}).");
                                 // Make the silent abort visible - "the click did nothing" feedback.
                                 // moved: warm orange (you broke it by walking away); relicGone: cool blue
@@ -659,7 +695,7 @@ namespace UnknownsCollection {
                     int r = (int)endReason;
                     if (r >= 10 && r != TeamJackalWinReason) return; // team wins only (never solo neutrals)
                     endReason = (GameOverReason)CollectorWinReason;
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Collector] Full Collector survived - hijacking the team win.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Collector] Full Collector survived - hijacking the team win.");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Collector] RpcEndGame hijack failed: {e}");
                 }
@@ -707,7 +743,7 @@ namespace UnknownsCollection {
                     EndGameResult.CachedWinners.Clear();
                     EndGameResult.CachedWinners.Add(new CachedPlayerData(winner.Data));
                     SetWinCondition(13); // outside TOR's enum (like Bug's 12): our own banner below
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Collector] Collector wins alone!");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Collector] Collector wins alone!");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Collector] OnGameEnd failed: {e}");
                 }

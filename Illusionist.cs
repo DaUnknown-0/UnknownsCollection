@@ -187,7 +187,7 @@ namespace UnknownsCollection {
             recordBuffer.Clear();
             ventBuffer.Clear();
             recording = false;
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Illusionist] The Illusionist is {illusionist.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Illusionist] The Illusionist is {illusionist.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySetIllusionist(playerId);

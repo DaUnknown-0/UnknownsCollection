@@ -110,7 +110,7 @@ namespace UnknownsCollection {
             marks.Clear();
             if (!active) return;
             UCPromotion.Claim(id);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Surveyor] The Surveyor is {surveyor.Data?.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Surveyor] The Surveyor is {surveyor.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySet(playerId);
@@ -207,7 +207,7 @@ namespace UnknownsCollection {
             int max = Mathf.RoundToInt(MaxMarks?.getFloat() ?? 3f);
             while (marks.Count > max) marks.RemoveAt(0);
             try { Helpers.showFlash(Color, 0.5f, UCLocalization.Tr("uc.ui.surveyor.marked", RoomName(type))); } catch { }
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Surveyor] marked {type} ({marks.Count}/{max}).");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Surveyor] marked {type} ({marks.Count}/{max}).");
         }
 
         // Marking the room again did nothing but cost the cooldown, without a word (audit 04.10.).

@@ -189,7 +189,7 @@ namespace UnknownsCollection {
             if (!active || carrier == null) return;
             if (!CureEnabled()) return;
             if (CureFor(carrier)) HostEnsureScanTask();
-            else UnknownsCollectionPlugin.Logger?.LogInfo("[Colorblind] non-crew carrier and the non-crew cure is off - no scan task.");
+            else RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Colorblind] non-crew carrier and the non-crew cure is off - no scan task.");
         }
 
         private static void SendCured() {
@@ -228,7 +228,7 @@ namespace UnknownsCollection {
             cured = false;
             if (active) {
                 if (IsLocalCarrier()) UCRevealFx.PlayReveal();
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Colorblind] Colorblind: {carrier.Data?.PlayerName}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Colorblind] Colorblind: {carrier.Data?.PlayerName}.");
             } else {
                 DetachFx();
             }
@@ -237,7 +237,7 @@ namespace UnknownsCollection {
         private static void ApplyCured(byte id) {
             if (!active || id != carrierId || cured) return;
             cured = true;
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Colorblind] {carrier?.Data?.PlayerName} was cured by the MedBay scan.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Colorblind] {carrier?.Data?.PlayerName} was cured by the MedBay scan.");
         }
 
         // ---- Pick (host; the modifier has no draft entry) ----
@@ -261,7 +261,7 @@ namespace UnknownsCollection {
                     // modifier is not handed out at all (audit 04.10.). Unknown's Atlas keeps the scan
                     // task under its own name (X-Ray, Height Check, Tick Check), so it cures there too.
                     if (CureEnabled() && ScanTaskIndex() == byte.MaxValue) {
-                        UnknownsCollectionPlugin.Logger?.LogInfo("[Colorblind] no scan task on this map - modifier not handed out.");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Colorblind] no scan task on this map - modifier not handed out.");
                         return;
                     }
 
@@ -296,7 +296,7 @@ namespace UnknownsCollection {
                 if (carrier?.Data?.Tasks == null) return;
                 byte scan = ScanTaskIndex();
                 if (scan == byte.MaxValue) {
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Colorblind] this map has no MedBay scanner - no cure this game.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Colorblind] this map has no MedBay scanner - no cure this game.");
                     return;
                 }
                 var ids = new List<byte>();
@@ -304,14 +304,14 @@ namespace UnknownsCollection {
                     var t = carrier.Data.Tasks[i];
                     if (t == null) continue;
                     if (t.TypeId == scan) {
-                        UnknownsCollectionPlugin.Logger?.LogInfo("[Colorblind] the carrier already has the MedBay scan.");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Colorblind] the carrier already has the MedBay scan.");
                         return;
                     }
                     ids.Add(t.TypeId);
                 }
                 ids.Add(scan);
                 if (PlayerTuning.SendSetTasks(carrierId, ids.ToArray()))
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[Colorblind] MedBay scan appended to {carrier.Data.PlayerName}'s tasks ({ids.Count} now).");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Colorblind] MedBay scan appended to {carrier.Data.PlayerName}'s tasks ({ids.Count} now).");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Colorblind] scan task failed: {e}");
             }
@@ -478,7 +478,7 @@ namespace UnknownsCollection {
                 UnityEngine.Object.DontDestroyOnLoad(desatMaterial);
                 desatMaterial.SetFloat("_Desat", 1f);
                 try { desatMaterial.SetColor("_Color", Rgba.white); } catch { }
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Colorblind] desaturation material built.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Colorblind] desaturation material built.");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[Colorblind] material build failed: {e.Message}");
             }
@@ -551,7 +551,7 @@ namespace UnknownsCollection {
                 }
                 quadCam.depth = topDepth + 1f;
                 mainCam = cam;
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Colorblind] black-and-white view attached ({w}x{h}, layer {layer}): " +
                     string.Join(", ", redirected.Select(c => $"{c.name}@{c.depth}")) + ".");
             } catch (Exception e) {

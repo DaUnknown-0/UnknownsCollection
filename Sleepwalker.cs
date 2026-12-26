@@ -190,7 +190,7 @@ namespace UnknownsCollection {
                 // with a UC role, exactly like the Gambler. The tag is visible to its carrier from the
                 // start (Mini/Giant family, not the hidden VIP/Bait/Bloody one), so the cue may play.
                 if (IsLocalSleepwalker()) UCRevealFx.PlayReveal();
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Sleepwalker] The Sleepwalker is {sleepwalker.Data?.PlayerName}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Sleepwalker] The Sleepwalker is {sleepwalker.Data?.PlayerName}.");
             }
         }
 
@@ -269,7 +269,7 @@ namespace UnknownsCollection {
             if (!IsAlive(sleepwalker)) return;
             int chance = (int)(WakeChance?.getFloat() ?? 100f);
             if (why != "game start" && rnd.Next(1, 101) > chance) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Sleepwalker] {why}: stays at the table this time ({chance}% chance).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Sleepwalker] {why}: stays at the table this time ({chance}% chance).");
                 return;
             }
             var pos = PickWakePosition();
@@ -277,7 +277,7 @@ namespace UnknownsCollection {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[Sleepwalker] {why}: no valid wake-up spot found - no wake-up.");
                 return;
             }
-            UnknownsCollectionPlugin.Logger?.LogInfo(
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                 $"[Sleepwalker] {why}: {sleepwalker.Data?.PlayerName} wakes up in {RoomNameAt(pos.Value, false)} ({pos.Value.x:F1}, {pos.Value.y:F1}).");
             SendWake(sleepwalkerId, pos.Value);
         }
@@ -321,7 +321,7 @@ namespace UnknownsCollection {
                             if (Vector2.Distance(p, table) < minTable) continue;
                             if (IsWalkable(p) && (reach == null || reach.Contains(p))) {
                                 if (pass > 0)
-                                    UnknownsCollectionPlugin.Logger?.LogInfo($"[Sleepwalker] nothing at {wanted:0.#} from the table on this map - used {minTable:0.#}.");
+                                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Sleepwalker] nothing at {wanted:0.#} from the table on this map - used {minTable:0.#}.");
                                 return p;
                             }
                         }
@@ -376,19 +376,43 @@ namespace UnknownsCollection {
             }
         }
 
-        private static bool Solid(Vector2 p, float r) {
+        // doors: colliders that count as open (null: none)
+        private static bool Solid(Vector2 p, float r, HashSet<IntPtr> doors = null) {
             var hits = Physics2D.OverlapCircleAll(p, r, Constants.ShipAndObjectsMask);
-            if (hits != null) foreach (var h in hits) if (h != null && !h.isTrigger) return true;
+            if (hits != null) foreach (var h in hits) if (h != null && !h.isTrigger && (doors == null || !doors.Contains(h.Pointer))) return true;
             return false;
         }
 
-        private static bool Blocked(Vector2 a, Vector2 b) {
+        private static bool Blocked(Vector2 a, Vector2 b, HashSet<IntPtr> doors = null) {
             var hits = Physics2D.LinecastAll(a, b, Constants.ShipAndObjectsMask);
-            if (hits != null) foreach (var h in hits) if (h.collider != null && !h.collider.isTrigger) return true;
+            if (hits != null) foreach (var h in hits) if (h.collider != null && !h.collider.isTrigger && (doors == null || !doors.Contains(h.collider.Pointer))) return true;
             return false;
         }
 
-        private static ReachGrid BuildReach(ShipStatus ship) {
+        /// <summary>For the Collector's relics: "can a player walk to this point?", worked out once from where the
+        /// living players stand. Null when the map cannot be worked out (Submerged, no room data). Host, and only when
+        /// needed: building it takes a moment.
+        /// Wider than the sleepwalker's own test, or whole parts of a map would stay without relics (Polus: 28 of 55
+        /// places): the open air counts too, a closed door (the decontamination of Polus and Mira) is a way through, and
+        /// the walk also starts at every vent and ladder in a room, for floors that hang together by ladder, platform or
+        /// lift only (Airship, the upper floors of our own maps).</summary>
+        internal static Func<Vector2, bool> ReachTest() {
+            var ship = ShipStatus.Instance;
+            if (ship == null || SubmergedCompatibility.IsSubmerged) return null;
+            var grid = BuildReach(ship, true);
+            if (grid == null) return null;
+            return p => !Solid(p, 0.3f) && grid.Contains(p);
+        }
+
+        private static HashSet<IntPtr> DoorColliders() {
+            var set = new HashSet<IntPtr>();
+            foreach (var door in UnityEngine.Object.FindObjectsOfType<OpenableDoor>())
+                if (door != null)
+                    foreach (var c in door.GetComponentsInChildren<Collider2D>(true)) if (c != null) set.Add(c.Pointer);
+            return set;
+        }
+
+        private static ReachGrid BuildReach(ShipStatus ship, bool wide = false) {
             try {
                 if (ship.FastRooms == null || ship.FastRooms.Count == 0) return null;
                 bool any = false;
@@ -404,16 +428,26 @@ namespace UnknownsCollection {
                 if (g.W <= 0 || g.H <= 0 || g.W * g.H > 250000) return null;
                 g.Hit = new bool[g.W * g.H];
                 var open = new sbyte[g.W * g.H];                         // 0 unknown, 1 open, -1 solid
+                var doors = wide ? DoorColliders() : null;
                 Vector2 C(int x, int y) => g.Min + new Vector2((x + 0.5f) * ReachGrid.Cell, (y + 0.5f) * ReachGrid.Cell);
                 bool IsOpen(int x, int y) {
                     int i = y * g.W + x;
-                    if (open[i] == 0) open[i] = (sbyte)(Solid(C(x, y), 0.2f) ? -1 : 1);
+                    if (open[i] == 0) open[i] = (sbyte)(Solid(C(x, y), 0.2f, doors) ? -1 : 1);
                     return open[i] > 0;
                 }
                 var queue = new Queue<int>();
                 var seeds = new List<Vector2> { ship.MeetingSpawnCenter };
                 foreach (var pc in PlayerControl.AllPlayerControls)
                     if (pc != null && pc.Data != null && !pc.Data.IsDead && !pc.Data.Disconnected) seeds.Add(pc.GetTruePosition());
+                if (wide) {
+                    var ways = new List<Vector2>();
+                    if (ship.AllVents != null) foreach (var v in ship.AllVents) if (v != null) ways.Add(v.transform.position);
+                    foreach (var l in UnityEngine.Object.FindObjectsOfType<Ladder>()) if (l != null) ways.Add(l.transform.position);
+                    foreach (var w in ways) {
+                        if (RoomNameAt(w, true) == null) continue;       // parked outside the map
+                        for (int k = 0; k < 9; k++) seeds.Add(w + new Vector2((k % 3 - 1) * ReachGrid.Cell, (k / 3 - 1) * ReachGrid.Cell));
+                    }
+                }
                 foreach (var sp in seeds) {
                     int x = Mathf.FloorToInt((sp.x - g.Min.x) / ReachGrid.Cell), y = Mathf.FloorToInt((sp.y - g.Min.y) / ReachGrid.Cell);
                     if (x < 0 || y < 0 || x >= g.W || y >= g.H) continue;
@@ -430,12 +464,12 @@ namespace UnknownsCollection {
                         int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), ny = y + (k == 2 ? 1 : k == 3 ? -1 : 0);
                         if (nx < 0 || ny < 0 || nx >= g.W || ny >= g.H) continue;
                         int j = ny * g.W + nx;
-                        if (g.Hit[j] || !IsOpen(nx, ny) || Blocked(C(x, y), C(nx, ny))) continue;
+                        if (g.Hit[j] || !IsOpen(nx, ny) || Blocked(C(x, y), C(nx, ny), doors)) continue;
                         g.Hit[j] = true;
                         queue.Enqueue(j);
                     }
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Sleepwalker] reachable floor: {count} of {g.W * g.H} cells ({count * ReachGrid.Cell * ReachGrid.Cell:F0} m2)");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Sleepwalker] reachable floor: {count} of {g.W * g.H} cells ({count * ReachGrid.Cell * ReachGrid.Cell:F0} m2)");
                 return count > 20 ? g : null;
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[Sleepwalker] reachability grid failed, falling back to room test: {e.Message}");
@@ -474,7 +508,7 @@ namespace UnknownsCollection {
                     for (var t = popover.transform; t != null; t = t.parent) if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
                     popover.Show();
                     popover.PlayMap(map);
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[Sleepwalker] probe: freeplay started on {map}");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Sleepwalker] probe: freeplay started on {map}");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Sleepwalker] probe autostart failed: {e}");
                 }
@@ -503,14 +537,14 @@ namespace UnknownsCollection {
                                 string dir0 = System.IO.Path.Combine(BepInEx.Paths.GameRootPath, "UCShots");
                                 System.IO.Directory.CreateDirectory(dir0);
                                 ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir0, $"sleep_start_{DateTime.Now:HHmmss}.png"));
-                                UnknownsCollectionPlugin.Logger?.LogInfo($"[Sleepwalker] probe: ship {sh.GetIl2CppType().Name}, map type {(int)sh.Type}, rooms {sh.FastRooms?.Count ?? 0}, submerged {SubmergedCompatibility.IsSubmerged}");
+                                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Sleepwalker] probe: ship {sh.GetIl2CppType().Name}, map type {(int)sh.Type}, rooms {sh.FastRooms?.Count ?? 0}, submerged {SubmergedCompatibility.IsSubmerged}");
                             }
                             Probe(UCFast.Ship);
                             _i = 0; _at = Time.time; _phase = 2;
                             break;
                         case 2:
                             if (Time.time < _at) return;
-                            if (_i >= Pts.Count) { UnknownsCollectionPlugin.Logger?.LogInfo("[Sleepwalker] probe done"); _phase = 4; return; }
+                            if (_i >= Pts.Count) { RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Sleepwalker] probe done"); _phase = 4; return; }
                             // offene Minispiele (Atlas laesst nach seinen Ansichtsfotos die Kameras offen) zuerst schliessen
                             if (Minigame.Instance.Exists()) { try { Minigame.Instance.ForceClose(); } catch { } _at = Time.time + 0.8f; return; }
                             me.NetTransform.RpcSnapTo(Pts[_i].P);
@@ -522,7 +556,7 @@ namespace UnknownsCollection {
                             System.IO.Directory.CreateDirectory(dir);
                             string file = System.IO.Path.Combine(dir, $"sleep_{_i}_{Pts[_i].Tag}_{DateTime.Now:HHmmss}.png");
                             ScreenCapture.CaptureScreenshot(file);
-                            UnknownsCollectionPlugin.Logger?.LogInfo($"[Sleepwalker] probe shot {_i} {Pts[_i].Tag} ({Pts[_i].P.x:F1}, {Pts[_i].P.y:F1}) in {RoomNameAt(Pts[_i].P, false)} -> {file}");
+                            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Sleepwalker] probe shot {_i} {Pts[_i].Tag} ({Pts[_i].P.x:F1}, {Pts[_i].P.y:F1}) in {RoomNameAt(Pts[_i].P, false)} -> {file}");
                             _i++; _at = Time.time + 0.4f; _phase = 2;
                             break;
                     }
@@ -550,10 +584,10 @@ namespace UnknownsCollection {
                     if (reach != null && !reach.Contains(pt)) {
                         lost++;
                         if (lost <= 2) Pts.Add((pt, "old_unreachable"));
-                        if (lost <= 8) UnknownsCollectionPlugin.Logger?.LogInfo($"[Sleepwalker] probe: old test accepts unreachable ({pt.x:F1}, {pt.y:F1}) in {RoomNameAt(pt, false)}");
+                        if (lost <= 8) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Sleepwalker] probe: old test accepts unreachable ({pt.x:F1}, {pt.y:F1}) in {RoomNameAt(pt, false)}");
                     }
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Sleepwalker] probe: old test accepted {accepted}, of those unreachable {lost} (reach grid {(reach != null ? "ok" : "none")})");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Sleepwalker] probe: old test accepted {accepted}, of those unreachable {lost} (reach grid {(reach != null ? "ok" : "none")})");
                 // Verteilung der neuen Wahl ueber 300 Zuege, dann 12 Punkte zum Fotografieren
                 var perRoom = new Dictionary<string, int>();
                 int none = 0;
@@ -566,7 +600,7 @@ namespace UnknownsCollection {
                         UnknownsCollectionPlugin.Logger?.LogError($"[Sleepwalker] probe: NEW pick not reachable ({w.Value.x:F1}, {w.Value.y:F1})");
                     if (k < 12) Pts.Add((w.Value, "new"));
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Sleepwalker] probe: 300 new picks, none {none}, rooms {perRoom.Count}: " +
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Sleepwalker] probe: 300 new picks, none {none}, rooms {perRoom.Count}: " +
                     string.Join(", ", perRoom.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value}")));
             }
         }
@@ -661,7 +695,7 @@ namespace UnknownsCollection {
             wakeWindowUntil = Time.time + 30f;
             ReSnap();
             StartFx();
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Sleepwalker] {why}: woke up at ({wakePos.x:F1}, {wakePos.y:F1}).");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Sleepwalker] {why}: woke up at ({wakePos.x:F1}, {wakePos.y:F1}).");
         }
 
         private static void ReSnap() {
@@ -692,6 +726,7 @@ namespace UnknownsCollection {
                 if (hud == null || hud.FullScreen == null) return;
                 blackOverlay = UnityEngine.Object.Instantiate(hud.FullScreen, hud.transform);
                 blackOverlay.name = "SleepwalkerWakeOverlay";
+                StreamPrivate.Hide(blackOverlay.gameObject);
                 blackOverlay.gameObject.SetActive(true);
                 blackOverlay.enabled = true;
                 blackOverlay.color = new Color(0f, 0f, 0f, 1f);
@@ -703,6 +738,7 @@ namespace UnknownsCollection {
                 if (hud.KillButton != null && hud.KillButton.cooldownTimerText != null) {
                     wakeText = UnityEngine.Object.Instantiate(hud.KillButton.cooldownTimerText, hud.transform);
                     wakeText.name = "SleepwalkerWakeText";
+                    StreamPrivate.Hide(wakeText.gameObject);
                     wakeText.text = line;
                     wakeText.enableWordWrapping = false;
                     wakeText.transform.localScale = Vector3.one * 0.5f;

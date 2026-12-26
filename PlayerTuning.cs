@@ -171,7 +171,7 @@ namespace UnknownsCollection {
                 for (int i = 0; i < taskIds.Length; i++) arr[i] = taskIds[i];
                 target.Data.RpcSetTasks(arr);
                 try { GameData.Instance?.RecomputeTaskCounts(); } catch { }
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[PlayerTuning] tasks of {target.Data.PlayerName} replaced ({taskIds.Length} tasks).");
                 return true;
             } catch (Exception e) {
@@ -327,7 +327,7 @@ namespace UnknownsCollection {
                     }
                 }
                 if (cleared.Count > 0)
-                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                         $"[PlayerTuning] scrubbed leftover TOR role statics for {target.Data?.PlayerName}: {string.Join(", ", cleared)}.");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[PlayerTuning] ApplyScrubTorRoles failed: {e}");
@@ -476,7 +476,7 @@ namespace UnknownsCollection {
                         case 3: p.RawSetPet(id, color); break;
                     }
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[PlayerTuning] look of {p.Data.PlayerName}: part {part} = {id}");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[PlayerTuning] look of {p.Data.PlayerName}: part {part} = {id}");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[PlayerTuning] ApplySetLook failed: {e.Message}");
             }
@@ -525,7 +525,7 @@ namespace UnknownsCollection {
                 var p = Helpers.playerById(pid);
                 if (p == null || p.Data == null) return;
                 RoleManager.Instance.SetRole(p, impostor ? RoleTypes.Impostor : RoleTypes.Crewmate);
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[PlayerTuning] faction of {p.Data.PlayerName} -> {(impostor ? "Impostor" : "Crewmate")}.");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[PlayerTuning] ApplySetFaction failed: {e}");
@@ -558,7 +558,7 @@ namespace UnknownsCollection {
                 try { GameData.Instance?.RecomputeTaskCounts(); } catch { }
                 // TOR's death ledger and a queued Bait report, like every other UC revive (04.10.).
                 Pelican.ForgetDeath(pid);
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[PlayerTuning] revived {p.Data.PlayerName}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[PlayerTuning] revived {p.Data.PlayerName}.");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[PlayerTuning] ApplyRevive failed: {e}");
             }
@@ -566,7 +566,7 @@ namespace UnknownsCollection {
 
         private static void ApplySetTuning(byte pid, float speed, float cooldown, bool noVent, bool canVent) {
             tunes[pid] = new Tune { Speed = speed, Cooldown = cooldown, NoVent = noVent, CanVent = canVent };
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[PlayerTuning] tune #{pid}: {DescribeTune(pid)}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[PlayerTuning] tune #{pid}: {DescribeTune(pid)}.");
         }
 
         private static void ApplyClear(byte pid) {

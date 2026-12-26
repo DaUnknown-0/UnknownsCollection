@@ -182,7 +182,7 @@ namespace UnknownsCollection {
             ClearHypnosis();
             if (!active) return;
             UCPromotion.Claim(id);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Hypnotist] The Hypnotist is {hypnotist.Data?.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Hypnotist] The Hypnotist is {hypnotist.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySet(playerId);
@@ -195,7 +195,7 @@ namespace UnknownsCollection {
             pick = NoPick;
             originalVote = NoPick;
             usesLeft = Mathf.Max(0, usesLeft - 1);
-            if (IsLocalHypnotist()) UnknownsCollectionPlugin.Logger?.LogInfo($"[Hypnotist] hypnotised {p.Data.PlayerName} ({usesLeft} left).");
+            if (IsLocalHypnotist()) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Hypnotist] hypnotised {p.Data.PlayerName} ({usesLeft} left).");
         }
 
         /// <summary>IdeasPackDiag only: hypnotise without the button (freeplay updates no CustomButton).</summary>
@@ -213,7 +213,7 @@ namespace UnknownsCollection {
             if (!HypnotistAlive()) return;
             if (VotingOver(MeetingHud.Instance)) return;
             pick = target;
-            if (AmHost()) UnknownsCollectionPlugin.Logger?.LogInfo($"[Hypnotist] redirect pick: {(target == SkipPick ? "skip" : target == NoPick ? "none" : target.ToString())}.");
+            if (AmHost()) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Hypnotist] redirect pick: {(target == SkipPick ? "skip" : target == NoPick ? "none" : target.ToString())}.");
         }
 
         // A victim who dies (or leaves) before the meeting can never vote: the hypnosis is void, the
@@ -229,7 +229,7 @@ namespace UnknownsCollection {
                     if (v.Exists() && v.Info().Exists() && !v.Info().IsDead && !v.Info().Disconnected) return;
                     ClearHypnosis();
                     usesLeft++;
-                    if (IsLocalHypnotist()) UnknownsCollectionPlugin.Logger?.LogInfo($"[Hypnotist] the victim is gone before the meeting - charge refunded ({usesLeft}).");
+                    if (IsLocalHypnotist()) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Hypnotist] the victim is gone before the meeting - charge refunded ({usesLeft}).");
                 } catch { }
             }
         }
@@ -429,7 +429,7 @@ namespace UnknownsCollection {
                     PlayerVoteArea area = null;
                     foreach (var ps in __instance.playerStates)
                         if (ps != null && ps.TargetPlayerId == victimId) { area = ps; break; }
-                    if (DiagVote && area != null) UnknownsCollectionPlugin.Logger?.LogInfo($"[Hypnotist] redirect check: victim {victimId} didVote {area.DidVote} votedFor {area.VotedFor}, pick {pick}.");
+                    if (DiagVote && area != null) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Hypnotist] redirect check: victim {victimId} didVote {area.DidVote} votedFor {area.VotedFor}, pick {pick}.");
                     if (area == null || area.AmDead) return;
                     // TOR's guesserShoot un-votes everyone who voted for the shot player; the victim then votes
                     // again. Forget the remembered vote while there is none, or it would be written back onto
@@ -445,7 +445,7 @@ namespace UnknownsCollection {
                     byte want = pick == NoPick || !redirectable || !Votable(pick) ? orig : pick;
                     if (area.VotedFor == want) return;
                     area.VotedFor = want;
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[Hypnotist] vote of player {victimId} redirected: {orig} -> {want}.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Hypnotist] vote of player {victimId} redirected: {orig} -> {want}.");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Hypnotist] redirect failed: {e}");
                 }
@@ -475,7 +475,7 @@ namespace UnknownsCollection {
                     foreach (var ps in __instance.playerStates) {
                         if (ps == null || ps.TargetPlayerId != victimId || ps.AmDead || ps.DidVote) continue;
                         try { ps.SetVote(pick); } catch { ps.VotedFor = pick; }   // DidVote derives from VotedFor
-                        UnknownsCollectionPlugin.Logger?.LogInfo($"[Hypnotist] player {victimId} did not vote; forced vote -> {pick}.");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Hypnotist] player {victimId} did not vote; forced vote -> {pick}.");
                     }
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Hypnotist] forced vote failed: {e}");

@@ -177,7 +177,7 @@ namespace UnknownsCollection {
                     line.Append($" [{sr.name} sprite={(sr.sprite != null ? sr.sprite.name : "-")}")
                         .Append($" pos=({p.x:0.00},{p.y:0.00}) order={sr.sortingOrder}]");
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo(line.ToString());
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, line.ToString());
             } catch { /* diagnostics must never cost the corpse its look */ }
         }
 
@@ -225,7 +225,7 @@ namespace UnknownsCollection {
                 AddLayer(root, main, "Body", carcass, Vector3.zero, 1f, 2, 0f, Color.white);
 
                 styled.Add(id);
-                UnknownsCollectionPlugin.Logger?.LogInfo("[WerewolfCorpse] the beast's carcass is now the corpse.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[WerewolfCorpse] the beast's carcass is now the corpse.");
             }
         }
 

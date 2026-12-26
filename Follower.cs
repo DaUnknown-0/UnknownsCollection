@@ -32,6 +32,7 @@ namespace UnknownsCollection {
         private const byte RpcId = UnknownsCollectionPlugin.FollowerRpcId;
         private const byte SubSetFollower = 0; // followerId
         private const byte SubShiftRole = 1;   // followerId, targetId
+        private const byte SubGiveTorRole = 2; // fromId, toId (the Shifter's old TOR role, see UCShifter)
 
         // AUDIT-2026-08-23, M-2 (FRAGEN Nr. 10, answered 2026-08-23: "end screen and export only").
         //
@@ -117,12 +118,30 @@ namespace UnknownsCollection {
             } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogError($"[Follower] SendShiftRole failed: {e}"); }
         }
 
+        /// <summary>Host: the TOR crew role of one player goes to the other on every client, TOR's own way
+        /// (Shifter.shiftRole). An older version does not know the message and ignores it.</summary>
+        internal static void SendGiveTorRole(byte from, byte to) {
+            try {
+                var w = BeginRpc(SubGiveTorRole);
+                w.Write(from);
+                w.Write(to);
+                AmongUsClient.Instance.FinishRpcImmediately(w);
+                ApplyGiveTorRole(from, to);
+            } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogError($"[Follower] SendGiveTorRole failed: {e}"); }
+        }
+
+        private static void ApplyGiveTorRole(byte from, byte to) {
+            var f = Helpers.playerById(from);
+            var t = Helpers.playerById(to);
+            if (f != null && t != null) Shifter.shiftRole(t, f, false);
+        }
+
         private static void ApplySetFollower(byte id) {
             follower = Helpers.playerById(id);
             active = follower != null;
             if (active) UCPromotion.Claim(id);
             hasCopied = false;
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Follower] The Follower is {follower.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Follower] The Follower is {follower.Data?.PlayerName}.");
         }
 
         // Full role takeover: the Follower BECOMES the dead player's role (team + ability + win con),
@@ -187,7 +206,7 @@ namespace UnknownsCollection {
                 UCAssets.PlayFollowerShift();
                 FollowerFx.SpawnShift(f.GetTruePosition());
             }
-            UnknownsCollectionPlugin.Logger?.LogInfo(
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                 $"[Follower] {f.Data?.PlayerName} took over the role of {t.Data?.PlayerName} ({roleId}).");
         }
 
@@ -210,6 +229,11 @@ namespace UnknownsCollection {
                         byte fId = reader.ReadByte();
                         byte tId = reader.ReadByte();
                         ApplyShiftRole(fId, tId);
+                        break;
+                    }
+                    case SubGiveTorRole: {
+                        byte from = reader.ReadByte(), to = reader.ReadByte();
+                        ApplyGiveTorRole(from, to);
                         break;
                     }
                 }
@@ -284,7 +308,7 @@ namespace UnknownsCollection {
             // names Jester.jester as the winner (review 2026-10-02). The game ends anyway.
             if (Jester.triggerJesterWin
                 || (byExile && Jester.jester != null && Jester.jester.PlayerId == target.PlayerId)) {
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Follower] First death is the exiled Jester {target.Data?.PlayerName}: no takeover, his win stands.");
                 return;
             }
@@ -296,7 +320,7 @@ namespace UnknownsCollection {
                 pendingTarget = target.PlayerId;
                 pendingAfterMeeting = inMeeting;
                 pendingUntil = Time.time + window + 0.5f;
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Follower] First death: {target.Data?.PlayerName} - takeover deferred ({(inMeeting ? "after the meeting" : $"Paramedic window {window:0}s")}).");
                 return;
             }
@@ -305,7 +329,7 @@ namespace UnknownsCollection {
 
         private static void DoTakeover(PlayerControl target) {
             if (follower == null || hasCopied || target == null || !IsAlive(follower)) return;
-            UnknownsCollectionPlugin.Logger?.LogInfo(
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                 $"[Follower] First death: {target.Data?.PlayerName}, shifting role to Follower.");
             SendShiftRole(follower.PlayerId, target.PlayerId);
             // 1.7 (User 04.10.: "volle Uebernahme, aehnlich wie beim Shifter"): UC roles are tags over a
@@ -318,7 +342,7 @@ namespace UnknownsCollection {
                     try { residue?.Invoke(); }
                     catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogWarning($"[Follower] {name} residue: {e.Message}"); }
                     set(follower.PlayerId);
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[Follower] UC role {name} moved to the Follower.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Follower] UC role {name} moved to the Follower.");
                 }
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Follower] UC role takeover failed: {e}");
@@ -333,7 +357,7 @@ namespace UnknownsCollection {
             var t = UCFast.Player(pendingTarget);
             if (t.Gone() || t.Info().Gone()) { pendingTarget = byte.MaxValue; return; }
             if (!t.Info().IsDead) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Follower] {t.Info().PlayerName} was revived - no takeover, waiting for the next death.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Follower] {t.Info().PlayerName} was revived - no takeover, waiting for the next death.");
                 pendingTarget = byte.MaxValue;
                 return;
             }

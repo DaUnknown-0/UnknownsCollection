@@ -79,7 +79,7 @@ namespace UnknownsCollection {
                 pp.setSemiTransparent(!doused);
                 pp.Show(p.Info().Exists() && !p.Info().Disconnected && !p.Info().IsDead);
             }
-            UnknownsCollectionPlugin.Logger?.LogInfo("[LateRoleIntro] Arsonist assigned after the intro: douse icons laid out.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[LateRoleIntro] Arsonist assigned after the intro: douse icons laid out.");
         }
 
         private static void BountyText(HudManager hud, Vector3 bottomLeft) {
@@ -90,7 +90,7 @@ namespace UnknownsCollection {
             t.transform.SetLocalScale(Vector3.one * 0.4f);
             t.Show(true);
             BountyHunter.cooldownText = t;
-            UnknownsCollectionPlugin.Logger?.LogInfo("[LateRoleIntro] Bounty Hunter assigned after the intro: countdown created.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[LateRoleIntro] Bounty Hunter assigned after the intro: countdown created.");
         }
     }
 }

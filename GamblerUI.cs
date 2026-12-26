@@ -462,6 +462,7 @@ namespace UnknownsCollection {
                         return;
                     }
                     if (panel.Gone()) return;
+                    if (Input.GetKeyDown(KeyCode.Escape)) { Close(); return; }      // like every other window of the mod
 
                     ApplyCameraFit(panel);
 

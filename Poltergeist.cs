@@ -206,7 +206,7 @@ namespace UnknownsCollection {
             ApplySetPoltergeist(byte.MaxValue);
             if (AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost) promoted = false;
             try { GameData.Instance?.RecomputeTaskCounts(); } catch { }
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Poltergeist] the Poltergeist was revived - haunting over, trigger armed again.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Poltergeist] the Poltergeist was revived - haunting over, trigger armed again.");
         }
 
         // ---- RPC plumbing ----
@@ -215,6 +215,13 @@ namespace UnknownsCollection {
             MessageWriter w = UCRpc.Begin(RpcId); // shared UC channel; RpcId is the module byte
             w.Write(subtype);
             return w;
+        }
+
+        /// <summary>J and K are letters, too: a ghost writing in the chat, in the search field of the role guide or with a
+        /// menu open must not switch his hex or disguise with them.</summary>
+        internal static bool KeysFree() {
+            try { var chat = UCFast.Hud?.Chat; if (chat.Exists() && chat.IsOpenOrOpening) return false; } catch { }
+            return !UCHelpMenu.Typing && !ModalRegistry.AnyOpen();
         }
 
         public static void SendSetPoltergeist(byte id) {
@@ -283,12 +290,12 @@ namespace UnknownsCollection {
             if (!active) return;
             UCPromotion.Claim(id, suppressFx: true); // bespoke rise flash+sound below
             energy = (EnergyMax?.getFloat() ?? 100f) * (EnergyStartPercent?.getFloat() ?? 50f) / 100f;
-            UnknownsCollectionPlugin.Logger?.LogInfo(
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                 $"[Poltergeist] {poltergeist.Data?.PlayerName} rose as the Poltergeist " +
                 $"({(IsImpostorTeam() ? "Impostor" : "Crew")} team).");
             if (IsLocalPoltergeist()) {
                 Helpers.showFlash(Color, 2.5f, UCLocalization.Tr("uc.ui.poltergeist.rise_flash"));
-                UCAssets.PlayManifest(0.7f);
+                if (!StreamPrivate.MuteSound) UCAssets.PlayManifest(0.7f);
             }
         }
 
@@ -520,7 +527,7 @@ namespace UnknownsCollection {
                 if (reactor == null || reactor.UserConsolePairs == null) return;
                 reactor.UserConsolePairs.Remove(new Il2CppSystem.Tuple<byte, byte>(ghostId, 0));
                 reactor.IsDirty = true;
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Poltergeist] Freed the reactor pad of the vanished ghost ({ghostId}).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Poltergeist] Freed the reactor pad of the vanished ghost ({ghostId}).");
             } catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogWarning($"[Poltergeist] freeing the reactor pad failed: {e.Message}"); }
         }
 
@@ -642,7 +649,7 @@ namespace UnknownsCollection {
                     int chance = SpawnRate.getSelection() * 10;
                     if (rnd.Next(1, 101) > chance) return;
                     armed = true;
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Poltergeist] Armed - the first death will rise.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Poltergeist] Armed - the first death will rise.");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Poltergeist] IntroEnd arm failed: {e}");
                 }
@@ -664,11 +671,11 @@ namespace UnknownsCollection {
             // first deaths, and a corpse that rises as the Poltergeist's ghost AND as a thrall would
             // be two contradictory afterlives. The armed trigger stands down for the whole round.
             if (Necromancer.BlocksPoltergeist()) {
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Poltergeist] standing down - a Necromancer is in play.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Poltergeist] standing down - a Necromancer is in play.");
                 return;
             }
             promoted = true;
-            UnknownsCollectionPlugin.Logger?.LogInfo(
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                 $"[Poltergeist] First death: {target.Data?.PlayerName} ({(byExile ? "exile" : "kill")}).");
             SendSetPoltergeist(target.PlayerId);
         }
@@ -898,7 +905,7 @@ namespace UnknownsCollection {
                         }
 
                         // Cycle the hex mode with the J key (shown in the label).
-                        if (Input.GetKeyDown(KeyCode.J)) {
+                        if (Input.GetKeyDown(KeyCode.J) && KeysFree()) {
                             RefreshAllowedHexModes();
                             if (allowedHexModes.Count > 0) {
                                 int idx = allowedHexModes.IndexOf(hexMode);

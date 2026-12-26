@@ -123,7 +123,7 @@ namespace UnknownsCollection {
                     // side effect of the "don't steal neutral solo wins" guard below, which is not a
                     // rule anybody could read as one (AUDIT-2026-08-11.md, M-3).
                     if (Collector.WouldHijackTeamWin()) {
-                        UnknownsCollectionPlugin.Logger?.LogInfo(
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                             "[Bug] Standing down - a full Collector survived and takes the win (documented precedence).");
                         return;
                     }
@@ -132,7 +132,7 @@ namespace UnknownsCollection {
                     // Encode the stolen reason instead of the flat legacy 18, so every client can
                     // reconstruct (and first display) the original team win. 18 stays as receive-fallback.
                     endReason = (GameOverReason)(BugHijackBase + r);
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[Bug] Bug survived to the end — hijacking win (stolen reason {r}).");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Bug] Bug survived to the end — hijacking win (stolen reason {r}).");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Bug] RpcEndGame hijack failed: {e}");
                 }
@@ -187,7 +187,7 @@ namespace UnknownsCollection {
             active = bug != null;
             bugPlayerId = active ? id : byte.MaxValue;
             if (active) UCPromotion.Claim(id);
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Bug] The Bug is {bug.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Bug] The Bug is {bug.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySetBug(playerId);
@@ -394,7 +394,7 @@ namespace UnknownsCollection {
                     // In the two-phase screen CachedWinners holds the ORIGINAL team until the podium
                     // swap, so readers of the winner list (UTS session stats) get the real winner here.
                     try { AppDomain.CurrentDomain.SetData(SoleWinnerKey, bugWinnerData?.PlayerName); } catch { }
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Bug] Bug wins alone! (survived to the end)");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Bug] Bug wins alone! (survived to the end)");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Bug] OnGameEnd failed: {e}");
                 }
@@ -417,7 +417,7 @@ namespace UnknownsCollection {
                         if (UnknownsCollectionPlugin.BugGlitchEnabled.Value) {
                             var fx = __instance.gameObject.AddComponent<BugGlitchEffect>();
                             fx.mgr = __instance;
-                            UnknownsCollectionPlugin.Logger?.LogInfo("[Bug] Glitch effect attached to end screen.");
+                            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Bug] Glitch effect attached to end screen.");
                         }
                         return;
                     }
@@ -431,7 +431,7 @@ namespace UnknownsCollection {
                     CreateFakeTeamLine(__instance);
                     var timer = __instance.gameObject.AddComponent<BugTakeoverTimer>();
                     timer.mgr = __instance;
-                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                         $"[Bug] Phase A (stolen reason {originalReason}) shown, takeover in {TakeoverDelay}s.");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Bug] EndGameFx failed: {e}");
@@ -483,15 +483,15 @@ namespace UnknownsCollection {
             string txt;
             Color col;
             switch ((GameOverReason)originalReason) {
-                case GameOverReason.ImpostorByKill:     txt = "Impostors Win - By Kill";              col = Rgba.red;   break;
-                case GameOverReason.ImpostorBySabotage: txt = "Impostors Win - By Sabotage";          col = Rgba.red;   break;
-                case GameOverReason.ImpostorByVote:     txt = "Impostors Win - By Vote, Guess or DC"; col = Rgba.red;   break;
-                case GameOverReason.ImpostorDisconnect: txt = "Last Crewmate Disconnected";           col = Rgba.red;   break;
-                case GameOverReason.HumansByTask:       txt = "Crew Wins - Taskwin";                  col = Rgba.white; break;
+                case GameOverReason.ImpostorByKill:     txt = UCLocalization.Tr("uc.ui.bug.fake_kill");              col = Rgba.red;   break;
+                case GameOverReason.ImpostorBySabotage: txt = UCLocalization.Tr("uc.ui.bug.fake_sabotage");          col = Rgba.red;   break;
+                case GameOverReason.ImpostorByVote:     txt = UCLocalization.Tr("uc.ui.bug.fake_vote"); col = Rgba.red;   break;
+                case GameOverReason.ImpostorDisconnect: txt = UCLocalization.Tr("uc.ui.bug.fake_disconnect");           col = Rgba.red;   break;
+                case GameOverReason.HumansByTask:       txt = UCLocalization.Tr("uc.ui.bug.fake_tasks");                  col = Rgba.white; break;
                 case GameOverReason.HumansByVote:
-                case GameOverReason.HumansDisconnect:   txt = "Crew Wins - No Evil Killers Left";     col = Rgba.white; break;
+                case GameOverReason.HumansDisconnect:   txt = UCLocalization.Tr("uc.ui.bug.fake_no_killers");     col = Rgba.white; break;
                 default:
-                    if (originalReason == TeamJackalWinReason) { txt = "Team Jackal Wins"; col = Jackal.color; }
+                    if (originalReason == TeamJackalWinReason) { txt = UCLocalization.Tr("uc.ui.bug.fake_jackal"); col = Jackal.color; }
                     else { txt = ""; col = Rgba.white; }
                     break;
             }
@@ -556,7 +556,7 @@ namespace UnknownsCollection {
                 fx.mgr = mgr;
                 fx.morphTarget = trueText;   // scramble-morph fake Victory/Defeat -> true outcome
                 fx.podiumBean = bean;        // scale-pop hidden inside the first glitch burst
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Bug] Takeover: glitch effect attached.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Bug] Takeover: glitch effect attached.");
             } else {
                 // Accessibility toggle off: hard cut, same two-phase dramaturgy without the effect.
                 if (bean != null) bean.transform.localScale = podiumBeanScale;
@@ -564,7 +564,7 @@ namespace UnknownsCollection {
                     mgr.WinText.text = trueText;
                     mgr.WinText.color = (bugWinnerData != null && bugWinnerData.IsYou) ? Color : Palette.ImpostorRed;
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Bug] Takeover: hard cut (glitch disabled).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Bug] Takeover: hard cut (glitch disabled).");
             }
         }
 
@@ -622,7 +622,7 @@ namespace UnknownsCollection {
                 // "Power-on" stinger for the corrupted-system moment - the same clip that also plays
                 // (quieter) on every subsequent block-glitch pulse, see TriggerBlockGlitch().
                 UCAssets.PlayBugGlitch(UCAssets.VolStd);
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Bug] BugGlitchEffect started!");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Bug] BugGlitchEffect started!");
             }
 
             private void CreateGlitchOverlay() {

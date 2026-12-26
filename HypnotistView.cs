@@ -213,7 +213,7 @@ namespace UnknownsCollection {
                 cam.enabled = false;
                 if (!cameraLogged) {
                     cameraLogged = true;
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[HypnotistView] camera from {(prefab != null ? "the surveillance prefab" : "main camera settings")}.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[HypnotistView] camera from {(prefab != null ? "the surveillance prefab" : "main camera settings")}.");
                 }
             }
             if (overlay == null) BuildOverlay();
@@ -274,6 +274,28 @@ namespace UnknownsCollection {
             return maskTex;
         }
 
+        // Which ray a texel belongs to, how far it is towards the next one and its distance from the eye: that only depends on
+        // the picture section, which stays the same almost the whole round. Worked out once per section instead of 20 times
+        // a second (an Atan2 and a square root per texel).
+        private static readonly short[] texelRay = new short[MaskPx * MaskPx];
+        private static readonly float[] texelPart = new float[MaskPx * MaskPx], texelDist = new float[MaskPx * MaskPx];
+        private static float texelFrame = -1f;
+
+        private static void PrepareTexels(float frame) {
+            if (texelFrame == frame) return;
+            texelFrame = frame;
+            float half = MaskPx / 2f, unit = frame / half;
+            for (int y = 0, i = 0; y < MaskPx; y++) {
+                for (int x = 0; x < MaskPx; x++, i++) {
+                    float dx = (x + 0.5f - half) * unit - LightOffset.x, dy = (y + 0.5f - half) * unit - LightOffset.y;
+                    float f = (Mathf.Atan2(dy, dx) / (Mathf.PI * 2f) + 1f) % 1f * Rays;
+                    texelDist[i] = Mathf.Sqrt(dx * dx + dy * dy);
+                    texelRay[i] = (short)((int)f % Rays);
+                    texelPart[i] = f - Mathf.Floor(f);
+                }
+            }
+        }
+
         // The victim's light: Rays rays against the light's own shadow mask, then every texel of the
         // frame is dark unless it lies within the radius AND in front of the wall in its direction.
         // A wall's own face stays lit (WallBias), as with the game's light.
@@ -287,18 +309,14 @@ namespace UnknownsCollection {
                 var hit = Physics2D.Raycast(eye, dir, radius, mask);
                 rayLen[k] = hit.collider != null ? Mathf.Min(radius, hit.distance + WallBias) : radius;
             }
-            float half = MaskPx / 2f, unit = frame / half, rr = Mathf.Max(0.05f, radius);
-            for (int y = 0; y < MaskPx; y++) {
-                for (int x = 0; x < MaskPx; x++) {
-                    float dx = (x + 0.5f - half) * unit - LightOffset.x, dy = (y + 0.5f - half) * unit - LightOffset.y;
-                    float d = Mathf.Sqrt(dx * dx + dy * dy);
-                    float f = (Mathf.Atan2(dy, dx) / (Mathf.PI * 2f) + 1f) % 1f * Rays;
-                    int k0 = (int)f % Rays, k1 = (k0 + 1) % Rays;
-                    float limit = Mathf.Lerp(rayLen[k0], rayLen[k1], f - Mathf.Floor(f));
-                    float lit = Mathf.Clamp01((limit - d) / Edge);
-                    float a = Dark * Mathf.Lerp(1f, Mathf.Clamp01(d / rr), lit);    // linear falloff inside
-                    maskPx[y * MaskPx + x] = new Color32(0, 0, 0, (byte)(a * 255f));
-                }
+            PrepareTexels(frame);
+            float rr = Mathf.Max(0.05f, radius);
+            for (int i = 0; i < maskPx.Length; i++) {
+                int k = texelRay[i];
+                float d = texelDist[i], near = rayLen[k], far = rayLen[k + 1 < Rays ? k + 1 : 0];
+                float lit = Mathf.Clamp01((near + (far - near) * texelPart[i] - d) / Edge);
+                float a = Dark * Mathf.Lerp(1f, Mathf.Clamp01(d / rr), lit);    // linear falloff inside
+                maskPx[i] = new Color32(0, 0, 0, (byte)(a * 255f));
             }
             maskTex.SetPixels32(maskPx);
             maskTex.Apply(false, false);

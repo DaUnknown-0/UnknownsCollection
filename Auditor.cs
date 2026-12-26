@@ -358,7 +358,7 @@ namespace UnknownsCollection {
             // tasks count for nothing anyway.
             if (PlayerControl.LocalPlayer != null && PlayerControl.LocalPlayer.PlayerId == id)
                 ClearLocalTaskObjects(PlayerControl.LocalPlayer);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Auditor] The Auditor is {auditor.Data?.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Auditor] The Auditor is {auditor.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySetAuditor(playerId);
@@ -479,7 +479,7 @@ namespace UnknownsCollection {
                     n.UpdateArrowAndLocation();
                 } catch { }
             }
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Auditor] restored the partial progress of {restored} task(s) after the reset.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Auditor] restored the partial progress of {restored} task(s) after the reset.");
             partialSteps.Clear();
             partialSince = -1f;
         }
@@ -505,7 +505,7 @@ namespace UnknownsCollection {
                 if (info == null || info.Complete) continue;     // still/already complete: nothing to redo
                 try { me.RpcCompleteTask(id); done++; } catch { }
             }
-            UnknownsCollectionPlugin.Logger?.LogInfo(
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                 $"[Auditor] re-completed {done}/{recompleteIds.Count} task(s) after the reset{(late && !(resetLanded && objectsReady) ? " (fallback)" : "")}.");
             recompleteIds.Clear();
             recompleteSince = -1f;
@@ -726,7 +726,7 @@ namespace UnknownsCollection {
                     nextEntryId = (byte)(entryId + 1);
                     SendEnqueue(entryId, __instance.PlayerId, info.TypeId, idx,
                                 EntryLifetime?.getFloat() ?? 90f);
-                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                         $"[Auditor] queued task {info.TypeId} of {__instance.Data.PlayerName} (entry {entryId}).");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Auditor] CompleteTask postfix failed: {e}");
@@ -862,7 +862,7 @@ namespace UnknownsCollection {
 
                 victim.Data.RpcSetTasks(typeIds);   // the reset the SERVER also sees
                 SendReverted(entryId, e.victim, keepComplete);
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Auditor] reverted task {e.typeId} of {victim.Data.PlayerName} " +
                     $"({keepComplete.Count} tasks re-completed).");
             } catch (Exception ex) {

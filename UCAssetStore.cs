@@ -27,9 +27,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace UnknownsCollection {
     internal static class UCAssetStore {
@@ -37,7 +37,6 @@ namespace UnknownsCollection {
         internal const string DefaultSourceBase = "https://raw.githubusercontent.com/DaUnknown-0/UnknownsCollection-Assets/";
         private const string FolderName = "uc-assets";
         private const int Parallel = 4;
-        private const float StallSeconds = 45f;
         private const int MaxTries = 4;
         private const int GiveUpStreak = 12;                                   // failures in a row without any success
         private static readonly float[] Backoff = { 0f, 10f, 30f, 60f };       // wait before try 1..4 (s)
@@ -52,6 +51,8 @@ namespace UnknownsCollection {
             public bool Checked;                  // hashed at least once this session
             public int Tries;
             public float RetryAt;
+            public long Got;                      // bytes of the running download
+            public volatile bool Wanted;          // has to be loaded this session (progress line)
         }
 
         private static readonly Dictionary<string, Entry> ByName = UCAssetCatalog.Files.ToDictionary(
@@ -187,7 +188,7 @@ namespace UnknownsCollection {
                 if (bad.Count == 0) Log($"start: all {Total} files present and verified ({ms} ms)");
                 else {
                     Log($"start: {Total - bad.Count}/{Total} verified, {bad.Count} missing or changed ({ms} ms), loading from {Source}");
-                    lock (Queue) foreach (var n in bad) if (!Queue.Contains(n)) Queue.Add(n);
+                    lock (Queue) foreach (var n in bad) Enqueue(n);
                 }
                 _verifying = false;
             });
@@ -250,7 +251,7 @@ namespace UnknownsCollection {
                 if (batch.Count > 0)
                     Task.Run(() => batch.Where(n => !Check(n)).ToList()).ContinueWith(t => {
                         if (t.IsFaulted) return;
-                        lock (Queue) foreach (var n in t.Result) if (!Queue.Contains(n)) Queue.Add(n);
+                        lock (Queue) foreach (var n in t.Result) Enqueue(n);
                     });
             }
             lock (Queue) {
@@ -266,39 +267,24 @@ namespace UnknownsCollection {
                     BepInEx.Unity.IL2CPP.Utils.MonoBehaviourExtensions.StartCoroutine(_host, Fetch(e));
                 }
             }
+            Board();
         }
 
         private static IEnumerator Fetch(Entry e) {
-            var www = new UnityWebRequest();
-            www.SetMethod(UnityWebRequest.UnityWebRequestMethod.Get);
-            www.SetUrl(Source + Uri.EscapeDataString(e.Name));
-            www.SetRequestHeader("User-Agent", $"UnknownsCollection/{UnknownsCollectionPlugin.PluginVersion}");
-            www.downloadHandler = new DownloadHandlerBuffer();
-            // no fixed deadline: only a standstill ends the request, not a slow line
-            www.timeout = 3600;
-            var op = www.SendWebRequest();
-            float movedAt = Time.realtimeSinceStartup;
-            ulong got = 0;
-            bool stalled = false;
-            while (!op.isDone && !stalled) {
-                float now = Time.realtimeSinceStartup;
-                ulong n = www.downloadedBytes;
-                if (n != got) { got = n; movedAt = now; }
-                else stalled = now - movedAt > StallSeconds;
-                yield return null;
-            }
-            byte[] data = null;
-            string error = stalled ? $"no data for {StallSeconds:0} s after {got / 1024} KB" : null;
-            if (stalled) { }
-            else if (www.isNetworkError || www.isHttpError) error = $"HTTP {www.responseCode} {www.error}";
-            else data = www.downloadHandler.data;
-            www.downloadHandler.Dispose();
-            www.Dispose();
+            // Straight to disk and checked on the way (FileDownload): nothing lies in memory as a whole or is copied on the
+            // main thread, and only a standstill ends a download, not a slow line.
+            Interlocked.Exchange(ref e.Got, 0);
+            string agent = $"UnknownsCollection/{UnknownsCollectionPlugin.PluginVersion}";
+            var load = Task.Run(() => FileDownload.ToFile(Source + Uri.EscapeDataString(e.Name), PathOf(e.Name), e.Size, e.Sha256,
+                agent, n => Interlocked.Exchange(ref e.Got, n), CancellationToken.None));
+            while (!load.IsCompleted) yield return null;
+            string error = load.IsFaulted ? load.Exception?.GetBaseException().Message : load.Result;
             if (error == null) {
-                var write = Task.Run(() => Store(e, data));
-                while (!write.IsCompleted) yield return null;
-                error = write.IsFaulted ? write.Exception?.GetBaseException().Message : write.Result;
-            }
+                try {
+                    var fi = new FileInfo(PathOf(e.Name));
+                    lock (Gate) { e.OkLength = fi.Length; e.OkTicks = fi.LastWriteTimeUtc.Ticks; e.Checked = true; }
+                } catch (Exception x) { error = x.Message; }
+            } else Interlocked.Exchange(ref e.Got, 0);
             _active--;
             if (error == null) {
                 _loadedThisRun++;
@@ -336,20 +322,40 @@ namespace UnknownsCollection {
             }
         }
 
-        /// <summary>Background: size and SHA-256 against the catalog, write next to it, then move into place.</summary>
-        private static string Store(Entry e, byte[] data) {
-            if (data == null || data.Length != e.Size) return $"size {data?.Length ?? 0} instead of {e.Size}";
-            string hash;
-            using (var sha = SHA256.Create()) hash = Convert.ToHexString(sha.ComputeHash(data)).ToLowerInvariant();
-            if (hash != e.Sha256) return "checksum does not match";
-            Directory.CreateDirectory(Folder);
-            string path = PathOf(e.Name), tmp = path + ".part";
-            File.WriteAllBytes(tmp, data);
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tmp, path);
-            var fi = new FileInfo(path);
-            lock (Gate) { e.OkLength = fi.Length; e.OkTicks = fi.LastWriteTimeUtc.Ticks; e.Checked = true; }
-            return null;
+        // ------------------------------------------------------------------ the shared line "how far are the downloads"
+
+        private static bool _boardOn;
+        private static float _boardAt;
+
+        private static void Enqueue(string name) {                             // caller holds the lock on Queue
+            if (Queue.Contains(name)) return;
+            Queue.Add(name);
+            ByName[name].Wanted = true;
+        }
+
+        /// <summary>Twice a second while something loads: how much of what this session has to load is there.</summary>
+        private static void Board() {
+            bool busy = _active > 0;
+            if (!busy) lock (Queue) busy = Queue.Count > 0;
+            if (!busy) {
+                if (!_boardOn) return;
+                _boardOn = false;
+                foreach (var e in ByName.Values) e.Wanted = false;
+                DownloadBoard.Done(UnknownsCollectionPlugin.PluginName);
+                return;
+            }
+            float now = Time.realtimeSinceStartup;
+            if (now < _boardAt) return;
+            _boardAt = now + 0.5f;
+            _boardOn = true;
+            long done = 0, total = 0;
+            lock (Gate)
+                foreach (var e in ByName.Values) {
+                    if (!e.Wanted) continue;
+                    total += e.Size;
+                    done += e.OkLength > 0 ? e.Size : Math.Min(e.Size, Interlocked.Read(ref e.Got));
+                }
+            DownloadBoard.Report(UnknownsCollectionPlugin.PluginName, done, total);
         }
     }
 }

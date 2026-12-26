@@ -170,7 +170,7 @@ namespace UnknownsCollection {
             usesLeft = Mathf.RoundToInt(Uses?.getFloat() ?? 1f);
             if (!active) return;
             UCPromotion.Claim(id);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Paramedic] The Paramedic is {paramedic.Data?.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Paramedic] The Paramedic is {paramedic.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySet(playerId);
@@ -188,7 +188,7 @@ namespace UnknownsCollection {
             else if (body == null) why = "no body";
             else if (!killedAt.TryGetValue(victimId, out float t) || Time.time - t > Window + 1f) why = "too late";
             if (why != null) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Paramedic] revive of {victim?.Data?.PlayerName ?? victimId.ToString()} refused: {why}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Paramedic] revive of {victim?.Data?.PlayerName ?? victimId.ToString()} refused: {why}.");
                 return;
             }
             SendRevive(victimId, body.TruePosition);
@@ -222,7 +222,7 @@ namespace UnknownsCollection {
                     var partnerBody = BodyOf(partnerId);
                     if (partner != null && partner.Data != null && partner.Data.IsDead && partnerBody != null) {
                         ReviveOne(partner, partnerId, partnerBody.TruePosition);
-                        UnknownsCollectionPlugin.Logger?.LogInfo($"[Paramedic] {partner.Data.PlayerName} (Lover) came back with his partner.");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Paramedic] {partner.Data.PlayerName} (Lover) came back with his partner.");
                     }
                 }
                 // Known exceptions, not undone by a revive: a revived Jackal finds his Sidekick
@@ -232,7 +232,7 @@ namespace UnknownsCollection {
                 if (lp != null && IsLocalParamedic()) Helpers.showFlash(Color, 1f, UCLocalization.Tr("uc.ui.paramedic.saved", p.Data.PlayerName));
                 if (lp != null && (TellKiller?.getBool() ?? true) && killerOf.TryGetValue(victimId, out byte k) && k == lp.PlayerId && k != victimId)
                     Helpers.showFlash(new Color(1f, 1f, 1f, 0.6f), 1.5f, UCLocalization.Tr("uc.ui.paramedic.killer_hint"));
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Paramedic] {p.Data.PlayerName} revived ({usesLeft} revive(s) left).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Paramedic] {p.Data.PlayerName} revived ({usesLeft} revive(s) left).");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Paramedic] ApplyRevive failed: {e}");
             }

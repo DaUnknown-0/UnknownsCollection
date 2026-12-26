@@ -229,7 +229,7 @@ namespace UnknownsCollection {
                 bool has = RoleInfo.allRoleInfos.Contains(ri);
                 if (want && !has) {
                     RoleInfo.allRoleInfos.Add(ri);
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[UCRoleDraft] {name} added to draft list.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[UCRoleDraft] {name} added to draft list.");
                 } else if (!want && has) {
                     RoleInfo.allRoleInfos.Remove(ri);
                 }
@@ -399,7 +399,7 @@ namespace UnknownsCollection {
         static class ShowFlashDraftGuardPatch {
             public static bool Prefix() {
                 if (!(introActive && DraftWillRun())) return true;
-                UnknownsCollectionPlugin.Logger?.LogInfo("[UCRoleDraft] showFlash suppressed (Role Draft on screen).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[UCRoleDraft] showFlash suppressed (Role Draft on screen).");
                 return false;
             }
         }

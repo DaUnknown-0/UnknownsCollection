@@ -283,12 +283,13 @@ namespace UnknownsCollection {
             return killer.PlayerId == target.PlayerId && ArePartners(target, swallowInProgress);
         }
 
+        private static bool musicWarm;      // this round's music was unpacked in the background already
         private static string LoopClipName() =>
             musicVariant <= 0 ? "pelican_hunt_music" : $"pelican_hunt_music{musicVariant + 1}";
 
         private static float ClipLength(string name, float fallback) {
             try {
-                var c = UCAssets.GetClipByName(name);
+                var c = UCAssets.LoadedClip(name);         // never decode here: the length is only a detail
                 return c.Exists() && c.length > 0.1f ? c.length : fallback;
             } catch { return fallback; }
         }
@@ -396,9 +397,10 @@ namespace UnknownsCollection {
             pelicanPlayerId = active ? id : byte.MaxValue;
             if (active) UCPromotion.Claim(id);
             musicVariant = Mathf.Clamp(variant, 0, MusicVariants - 1);
+            musicWarm = false;
             ClearRoundState();
             if (active)
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Pelican] The Pelican is {pelican.Data?.PlayerName} (hunt music variant {musicVariant + 1}).");
         }
 
@@ -415,7 +417,7 @@ namespace UnknownsCollection {
             huntStartTime = Time.time;
             huntEndTime = Time.time + secs;
             nextCall = Time.time + 4f;
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Pelican] The hunt begins ({secs:F0}s).");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Pelican] The hunt begins ({secs:F0}s).");
             try { Helpers.showFlash(Color, 2.0f, UCLocalization.Tr("uc.ui.pelican.hunt_flash")); } catch { }
         }
 
@@ -446,7 +448,7 @@ namespace UnknownsCollection {
             huntEnded = true;
             try { UCMusic.Release(MusicCue); } catch { }
             PelicanHud.HideHunt();
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Pelican] The hunt is over - the Pelican failed.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Pelican] The hunt is over - the Pelican failed.");
         }
 
         // ====================================================================
@@ -605,6 +607,11 @@ namespace UnknownsCollection {
 
                     if (!active || pelican.Gone()) { PelicanHud.HideAll(); return; }
 
+                    if (!musicWarm) {
+                        musicWarm = true;                  // long before the hunt can begin
+                        UCMusic.Warm(MusicCue, "pelican_hunt_intro");
+                        UCMusic.Warm(MusicCue, LoopClipName());
+                    }
                     RetryPendingHides();
                     TickHunt();
                     PollSoleSurvivor();
@@ -863,7 +870,7 @@ namespace UnknownsCollection {
             huntActive = false;                       // the countdown is moot, the outro takes over
             PelicanHud.HideHunt();
             winEndAt = Time.time + ClipLength("pelican_hunt_end", OutroFallbackSecs);
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Pelican] Last survivor swallowed - playing the outro.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Pelican] Last survivor swallowed - playing the outro.");
         }
 
         private static void HostTickWin() {
@@ -936,7 +943,7 @@ namespace UnknownsCollection {
                         // auto-report fires from the KILLER's client and called a meeting over an
                         // invisible body that pointed straight at the Pelican (audit 04.10.).
                         if (outer && IsBait(target))
-                            UnknownsCollectionPlugin.Logger?.LogInfo($"[Pelican] {target.Data?.PlayerName} is a Bait - killed, not swallowed.");
+                            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Pelican] {target.Data?.PlayerName} is a Bait - killed, not swallowed.");
                         return;
                     }
                     ForgetTorBodyTraces(target);
@@ -959,7 +966,7 @@ namespace UnknownsCollection {
                                     && PlayerControl.LocalPlayer.PlayerId == target.PlayerId);
                     if (mine) UCAssets.PlayPelicanSwallowAt(target.GetTruePosition());
 
-                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                         $"[Pelican] Swallowed {target.Data?.PlayerName} ({swallowed.Count} in the belly).");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Pelican] MurderPatch failed: {e}");
@@ -1042,7 +1049,7 @@ namespace UnknownsCollection {
             PelicanHud.HideBelly();
             if (released > 0) {
                 try { UCAssets.PlayPelicanReleaseAt(at); } catch { }
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Pelican] Released {released} player(s) alive from the belly.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Pelican] Released {released} player(s) alive from the belly.");
             }
         }
 
@@ -1077,6 +1084,7 @@ namespace UnknownsCollection {
         internal static void ForgetDeath(byte id) {
             try { Poltergeist.OnRevived(id); } catch { }
             try { Poisoner.ForgetBody(id); } catch { }
+            try { Shade.ForgetBody(id); } catch { }
             try { DeadPlayersLedger()?.RemoveAll(d => d != null && d.player != null && d.player.PlayerId == id); }
             catch { }
             try {
@@ -1122,7 +1130,7 @@ namespace UnknownsCollection {
                     p.transform.position = at;   // instant local correction until his next position update
                 }
 
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Pelican] {p.Data.PlayerName} came back out alive.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Pelican] {p.Data.PlayerName} came back out alive.");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Pelican] revive of {id} failed: {e}");
             }
@@ -1169,7 +1177,7 @@ namespace UnknownsCollection {
                     foreach (var kvp in swallowedBodies)
                         if (kvp.Value != null) UnityEngine.Object.Destroy(kvp.Value.gameObject);
                     if (swallowed.Count > 0) {
-                        UnknownsCollectionPlugin.Logger?.LogInfo($"[Pelican] Digested {swallowed.Count} victim(s).");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Pelican] Digested {swallowed.Count} victim(s).");
                         swallowedVersion++; // AUDIT-2026-08-16: invalidate the belly-name cache
                     }
                     swallowedBodies.Clear();
@@ -1320,7 +1328,7 @@ namespace UnknownsCollection {
             public static bool Prefix(SystemTypes systemType) {
                 try {
                     if (!SabotageBlocked() || systemType != SystemTypes.Sabotage) return true;
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Pelican] Sabotage blocked - the hunt is running.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Pelican] Sabotage blocked - the hunt is running.");
                     return false;
                 } catch { return true; }
             }
@@ -1364,7 +1372,7 @@ namespace UnknownsCollection {
 
                     if (Time.time >= nextGuardLog) {
                         nextGuardLog = Time.time + 5f;
-                        UnknownsCollectionPlugin.Logger?.LogInfo(
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                             $"[Pelican] Suppressed end reason {r} - a living Pelican is still on the ship.");
                     }
                     return false;
@@ -1432,7 +1440,7 @@ namespace UnknownsCollection {
 
                     EndGameResult.CachedWinners.Clear();
                     EndGameResult.CachedWinners.Add(new CachedPlayerData(winner.Data));
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Pelican] The Pelican wins alone!");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Pelican] The Pelican wins alone!");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Pelican] OnGameEnd failed: {e}");
                 }
@@ -1450,12 +1458,12 @@ namespace UnknownsCollection {
                 if (bird != null && bird.Data != null) {
                     var drop = winners.ToArray().Where(w => UCWinners.IsSameWinner(w, bird.Data)).ToList();
                     foreach (var w in drop) winners.Remove(w);
-                    if (drop.Count > 0) UnknownsCollectionPlugin.Logger?.LogInfo("[Pelican] the Pelican lost - taken off the winners.");
+                    if (drop.Count > 0) RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Pelican] the Pelican lost - taken off the winners.");
                 }
                 var survivor = neutralSurvivorId == byte.MaxValue ? null : Helpers.playerById(neutralSurvivorId);
                 if (survivor != null && survivor.Data != null && !winners.ToArray().Any(w => UCWinners.IsSameWinner(w, survivor.Data))) {
                     winners.Add(new CachedPlayerData(survivor.Data));
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[Pelican] {survivor.Data.PlayerName} outlasted the hunt - wins too.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Pelican] {survivor.Data.PlayerName} outlasted the hunt - wins too.");
                 }
             }
         }

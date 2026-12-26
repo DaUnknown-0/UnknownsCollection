@@ -151,7 +151,7 @@ namespace UnknownsCollection {
             RevealAllHiddenBodies();
             hiddenBodies.Clear();
             hiddenBodyRefs.Clear();
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Shade] The Shade is {shade.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Shade] The Shade is {shade.Data?.PlayerName}.");
         }
 
         // Re-enables every body this role hid. Safe to call when nothing is hidden.
@@ -173,7 +173,7 @@ namespace UnknownsCollection {
         private static void ApplyHideBody(byte victimId, Vector2 pos) {
             hiddenBodies[victimId] = pos;
             // Dark whoosh only for the Shade - for anyone else it would leak that a body just vanished.
-            if (IsLocalShade()) UCAssets.PlayShadeVanish();
+            if (IsLocalShade() && !StreamPrivate.MuteSound) UCAssets.PlayShadeVanish();
             // Find the DeadBody object and disable it
             try {
                 foreach (var db in GameObject.FindObjectsOfType<DeadBody>()) {
@@ -201,8 +201,17 @@ namespace UnknownsCollection {
             // command, so running it on every client fired the report (and started the meeting) N times.
             if (PlayerControl.LocalPlayer == null || PlayerControl.LocalPlayer.PlayerId != reporterId) return;
             var victim = Helpers.playerById(victimId);
-            if (victim == null || victim.Data == null) return;
+            if (victim == null || victim.Data == null || !victim.Data.IsDead) return;   // revived in the meantime
             PlayerControl.LocalPlayer.CmdReportDeadBody(victim.Data);
+        }
+
+        /// <summary>Every client: this player lives again (Pelican.ForgetDeath). His body must neither be revealed nor
+        /// reported any more.</summary>
+        internal static void ForgetBody(byte victimId) {
+            hiddenBodies.Remove(victimId);
+            hiddenBodyRefs.Remove(victimId);
+            revealedBodies.Remove(victimId);
+            revealedBodyPositions.Remove(victimId);
         }
 
         private static void ApplyRevealBody(byte victimId) {
@@ -329,13 +338,13 @@ namespace UnknownsCollection {
                     // A Bait must stay findable so its own auto-report (which exposes the killer) still
                     // fires: don't hide a Bait's body — let TOR's Bait mechanic run on the visible body.
                     if (Bait.bait != null && Bait.bait.Any(x => x != null && x.PlayerId == target.PlayerId)) {
-                        UnknownsCollectionPlugin.Logger?.LogInfo($"[Shade] Victim {target.Data?.PlayerName} is a Bait — body left visible.");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Shade] Victim {target.Data?.PlayerName} is a Bait — body left visible.");
                         return;
                     }
 
                     Vector2 pos = target.GetTruePosition();
                     SendHideBody(target.PlayerId, pos);
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[Shade] Body of {target.Data?.PlayerName} hidden at {pos}.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Shade] Body of {target.Data?.PlayerName} hidden at {pos}.");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Shade] MurderPatch failed: {e}");
                 }
@@ -348,7 +357,10 @@ namespace UnknownsCollection {
             public static void Postfix() {
                 try {
                     if (!UCFast.AmHost) return;
-                    if (!active || shade.Gone()) return;
+                    // Not tied to the Shade himself: when he left the game his victims stayed invisible and
+                    // unreportable until the next meeting, with the crew walking over them.
+                    if (hiddenBodies.Count == 0 && revealedBodies.Count == 0) return;
+                    byte shadeId = shade.Exists() ? shade.PlayerId : byte.MaxValue;
 
                     // Reveal hidden bodies when a non-Shade player walks near
                     if (hiddenBodies.Count > 0) {
@@ -356,7 +368,7 @@ namespace UnknownsCollection {
                         List<byte> toReveal = null;
                         foreach (var pc in UCFast.Players) {
                             if (pc.Gone() || !IsAlive(pc)) continue;
-                            if (pc.PlayerId == shade.PlayerId) continue;
+                            if (pc.PlayerId == shadeId) continue;
                             Vector2 pcPos = pc.TruePos();
                             foreach (var kvp in hiddenBodies) {
                                 if (Vector2.Distance(pcPos, kvp.Value) <= findDist && (toReveal == null || !toReveal.Contains(kvp.Key)))
@@ -365,7 +377,7 @@ namespace UnknownsCollection {
                         }
                         if (toReveal != null) foreach (byte vid in toReveal) {
                             SendRevealBody(vid);
-                            UnknownsCollectionPlugin.Logger?.LogInfo($"[Shade] Body of player {vid} revealed by proximity.");
+                            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Shade] Body of player {vid} revealed by proximity.");
                         }
                     }
 
@@ -381,7 +393,7 @@ namespace UnknownsCollection {
                                 float closest = float.MaxValue;
                                 foreach (var pc in UCFast.Players) {
                                     if (pc.Gone() || !IsAlive(pc)) continue;
-                                    if (pc.PlayerId == shade.PlayerId) continue; // the Shade never auto-reports its own kill
+                                    if (pc.PlayerId == shadeId) continue; // the Shade never auto-reports its own kill
                                     float d = Vector2.Distance(pc.TruePos(), pos);
                                     if (d < closest) { closest = d; reporterId = pc.PlayerId; }
                                 }

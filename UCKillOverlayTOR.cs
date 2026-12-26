@@ -75,7 +75,7 @@ namespace UnknownsCollection {
                 if (k?.Data?.DefaultOutfit != null) color = k.Data.DefaultOutfit.ColorId;
             } catch { }
             ArmVictim(kind, victimId, 5f, color);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[UCKillOverlay] TOR kill armed: {kind} victim={victimId}");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[UCKillOverlay] TOR kill armed: {kind} victim={victimId}");
         }
 
         // ==================== detection (observe-only prefixes on TOR) ====================
@@ -172,7 +172,7 @@ namespace UnknownsCollection {
                     var target = TheOtherRoles.Helpers.playerById(targetId);
                     if (target == null || target.Data == null) return;
                     PlayFor(Kind.WitchSpellDeath, Witch.witch.Data, target.Data);
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[UCKillOverlay] TOR kill armed: WitchSpellDeath victim={targetId}");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[UCKillOverlay] TOR kill armed: WitchSpellDeath victim={targetId}");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogWarning($"[UCKillOverlay] witch exile observer: {e.Message}");
                 }

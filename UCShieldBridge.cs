@@ -60,7 +60,7 @@ namespace UnknownsCollection {
             }
             if (!logged && isProtected != null) {
                 logged = true;
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     "[UCShieldBridge] Forgotten Fixes kill shields detected - newcomer and spawn protection are honoured.");
             }
         }

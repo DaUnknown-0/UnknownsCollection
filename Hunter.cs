@@ -337,6 +337,13 @@ namespace UnknownsCollection {
             }
         }
 
+        /// <summary>Host: the role moves to another player (Follower, Shifter) or away for good (255: Mixer,
+        /// Sidekick, Eraser). The promotion runs once per round, so the old Hunter is cleared first.</summary>
+        internal static void SendMoveHunter(byte to) {
+            if (active) SendClearHunter();
+            if (to != byte.MaxValue) SendSetHunter(to, Guesser.isGuesser(to));
+        }
+
         // Runs on EVERY client (the host applies it locally right after sending).
         public static void ApplySetHunter(byte id, bool naturalGuesser) {
             try {
@@ -348,7 +355,7 @@ namespace UnknownsCollection {
                     string was = hunter?.Data?.PlayerName ?? "?";
                     ClearState();
                     hostFired = true;
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[Hunter] promotion withdrawn from {was}.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Hunter] promotion withdrawn from {was}.");
                     return;
                 }
 
@@ -373,7 +380,7 @@ namespace UnknownsCollection {
                     && Deputy.deputy != null && IsAlive(Deputy.deputy)
                     && Sheriff.sheriff != null && Sheriff.sheriff.PlayerId == p.PlayerId) {
                     RPCProcedure.deputyPromotes();
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Hunter] Deputy promoted into the vacated Sheriff slot.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Hunter] Deputy promoted into the vacated Sheriff slot.");
                 }
 
                 if (IsLocalHunter()) {
@@ -386,7 +393,7 @@ namespace UnknownsCollection {
                     try { Helpers.showFlash(Color, 2.5f, UCLocalization.Tr("uc.ui.hunter.promote_flash")); } catch { }
                 }
 
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Hunter] {p.Data?.PlayerName} is now The Hunter (natural guesser: {naturalGuesser}).");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Hunter] ApplySetHunter failed: {e}");
@@ -428,7 +435,7 @@ namespace UnknownsCollection {
             hostFired = true;                              // set BEFORE sending: exactly once
             var s = Sheriff.sheriff;
             bool natural = Guesser.isGuesser(s.PlayerId);
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Hunter] Trigger conditions met - the hunt begins.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Hunter] Trigger conditions met - the hunt begins.");
             SendSetHunter(s.PlayerId, natural);
         }
 

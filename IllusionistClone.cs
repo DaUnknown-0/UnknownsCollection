@@ -306,7 +306,7 @@ namespace UnknownsCollection {
                 active = true;
                 if (Illusionist.IsLocalIllusionist()) UCAssets.PlayCloneShimmer(currentPos); // sound Illusionist-only
                 IllusionistFx.SpawnMaterializePoof(currentPos); // visual beat stays public (clone is visible to all)
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Illusionist] clone spawned, {path.Count} points over {path.Count * interval:F1}s, {renderers.Length} renderers, anim={useAnim}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Illusionist] clone spawned, {path.Count} points over {path.Count * interval:F1}s, {renderers.Length} renderers, anim={useAnim}.");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Illusionist] clone spawn failed: {e}");
                 Despawn();

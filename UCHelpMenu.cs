@@ -37,7 +37,7 @@ using TMPro;
 namespace UnknownsCollection {
     public static class UCHelpMenu {
         // ---- role table ----
-        private enum Faction { Impostor, Crew, Neutral, Ghost, Modifier }
+        private enum Faction { Impostor, Crew, Neutral, Ghost, Modifier, InText }   // InText: only the heading of the search hits in the descriptions
 
         private sealed class Entry {
             public string name;
@@ -258,6 +258,7 @@ namespace UnknownsCollection {
             Faction.Crew => T("uc.helpui.header_crew"),
             Faction.Neutral => T("uc.helpui.header_neutral"),
             Faction.Ghost => T("uc.helpui.header_ghost"),
+            Faction.InText => T("uc.helpui.header_text"),
             _ => T("uc.helpui.header_modifier"),
         };
 
@@ -274,6 +275,7 @@ namespace UnknownsCollection {
             Faction.Crew => new Color(0.55f, 0.85f, 1f),
             Faction.Neutral => new Color(0.78f, 0.78f, 0.82f),
             Faction.Ghost => new Color(0.72f, 0.55f, 1f),
+            Faction.InText => MutedCol,
             _ => new Color(1f, 0.78f, 0.35f),   // modifiers: warm gold
         };
 
@@ -560,8 +562,26 @@ namespace UnknownsCollection {
         }
 
         private static void TogglePanel() {
-            if (panel != null) ClosePanel();
-            else OpenPanel();
+            if (panel != null) { ClosePanel(); return; }
+            OpenPanel();
+            SelectOwnRole();
+        }
+
+        /// <summary>The search field has the keyboard (other keys of the mod stay quiet meanwhile).</summary>
+        internal static bool Typing => searchFocused && panel.Exists();
+
+        // In a round the guide opens on the player's own role, that is what one looks up there. Read from the same place as
+        // the role line on the HUD (RoleInfo), so it cannot tell more than that line does; modifiers are left out.
+        private static void SelectOwnRole() {
+            try {
+                if (panel == null || UCFast.Ship.Gone()) return;
+                var info = RoleInfo.getRoleInfoForPlayer(PlayerControl.LocalPlayer, false)?.Find(i => i != null && !i.isModifier);
+                if (info == null) return;
+                var own = Entries().Find(e => e.faction != Faction.Modifier && string.Equals(e.name, info.name, StringComparison.OrdinalIgnoreCase));
+                if (own != null) { Select(own); BuildList(); }
+            } catch (Exception e) {
+                UnknownsCollectionPlugin.Logger?.LogWarning($"[UCHelpMenu] own role: {e.Message}");
+            }
         }
 
         private static void ClosePanel() {
@@ -576,6 +596,8 @@ namespace UnknownsCollection {
             searchFocused = false;
             scrollLines = 0;
             genericKind = -1;
+            detailPager = null;
+            bodyPage = bodyPages = 1;
             stage = null; // died with the panel
             stageRole = null;
             cast.Clear();
@@ -718,10 +740,19 @@ namespace UnknownsCollection {
                 detailBody = NewText(panel.transform, T("uc.helpui.click_hint"),
                     1.1f, new Color(1f, 1f, 1f, 0.88f));
                 detailBody.enableWordWrapping = true;
-                detailBody.overflowMode = TextOverflowModes.Truncate; // never bleed into the demo below
+                detailBody.overflowMode = TextOverflowModes.Page;     // never bleeds into the demo below; long texts turn over
                 detailBody.alignment = TextAlignmentOptions.TopLeft;
-                detailBody.rectTransform.sizeDelta = new Vector2(cardW - 0.45f, bodyH);
+                bodySize = new Vector2(cardW - 0.45f, bodyH);
+                detailBody.rectTransform.sizeDelta = bodySize;
                 detailBody.transform.localPosition = new Vector3(cardX, cy - bodyH / 2f, -0.1f);
+                // "1/2 v" on the team line: a click or the mouse wheel over the card turns the page
+                cardLeftEdge = cardX - cardW / 2f;
+                detailPager = NewText(panel.transform, "", 1.05f, Accent, TextAlignmentOptions.Right);
+                detailPager.transform.localPosition = new Vector3(cardX + cardW / 2f - 0.22f, detailTeam.transform.localPosition.y, -0.1f);
+                var pageHit = new GameObject("pageHit");
+                pageHit.transform.SetParent(panel.transform, false);
+                pageHit.transform.localPosition = new Vector3(cardX, cy - bodyH / 2f + 0.17f, 0f);
+                hits.Add(new HitBox { anchor = pageHit.transform, w = cardW, h = bodyH + 0.34f, onClick = () => TurnPage(bodyPage < bodyPages ? 1 : 1 - bodyPages) });
                 cy -= bodyH + 0.06f;
 
                 // Demo stage strip: everything from here down to just above the card's bottom edge.
@@ -733,11 +764,55 @@ namespace UnknownsCollection {
                 // footer hint
                 var footer = NewText(panel.transform, T("uc.helpui.footer"),
                     0.95f, new Color(1f, 1f, 1f, 0.45f));
-                footer.transform.localPosition = new Vector3(-PanelW / 2f + 0.25f, -PanelH / 2f + 0.2f, -0.1f);
+                footer.transform.localPosition = new Vector3(-PanelW / 2f + 0.25f, -PanelH / 2f + 0.32f, -0.1f);
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[UCHelpMenu] panel build failed: {e}");
                 ClosePanel();
             }
+        }
+
+        // ---- the description: pages ----
+        // Hunter, Colorblind and Werewolf are longer than the field in most languages; the rest was cut off without a word.
+        private static TextMeshPro detailPager;
+        private static Vector2 bodySize;
+        private static float cardLeftEdge;
+        private static int bodyPage = 1, bodyPages = 1;
+
+        private static void ShowBody(string text) {
+            // a little smaller first (still easy to read), pages only when that is not enough
+            detailBody.fontSize = 1.1f;
+            if (detailBody.GetPreferredValues(text, bodySize.x, 0f).y > bodySize.y) detailBody.fontSize = 1.0f;
+            detailBody.text = text;
+            detailBody.pageToDisplay = bodyPage = 1;
+            detailBody.ForceMeshUpdate();
+            bodyPages = Mathf.Max(1, detailBody.textInfo.pageCount);
+            TurnPage(0);
+        }
+
+        private static void TurnPage(int by) {
+            if (detailBody.Gone() || detailPager.Gone()) return;
+            bodyPage = Mathf.Clamp(bodyPage + by, 1, bodyPages);
+            detailBody.pageToDisplay = bodyPage;
+            detailPager.text = bodyPages < 2 ? "" : $"{bodyPage}/{bodyPages} {(bodyPage < bodyPages ? "v" : "^")}";
+        }
+
+        // Role colours are made for white text on the ship; on the dark rows Mayor and the like could not be read.
+        private static Color Readable(Color c) {
+            Color.RGBToHSV(c, out float h, out float s, out float v);
+            if (v < 0.65f) c = Color.HSVToRGB(h, s, 0.65f);
+            float luma = 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
+            if (luma < 0.4f) c = Color.Lerp(c, Color.white, (0.4f - luma) / (1f - luma));
+            c.a = 1f;
+            return c;
+        }
+
+        // the descriptions in lower case, for the search (per language, made when somebody searches)
+        private static readonly Dictionary<string, string> lowerTexts = new Dictionary<string, string>();
+        private static string lowerLang;
+        private static string LowerText(string key) {
+            if (lowerLang != HelpLang()) { lowerLang = HelpLang(); lowerTexts.Clear(); }
+            if (!lowerTexts.TryGetValue(key, out var t)) lowerTexts[key] = t = T(key).ToLowerInvariant();
+            return t;
         }
 
         private static GameObject listRoot;
@@ -765,6 +840,8 @@ namespace UnknownsCollection {
             string q = searchQuery.Trim().ToLowerInvariant();
             var left = new List<Entry>();
             var right = new List<Entry>();
+            var leftText = new List<Entry>();      // found in the description only, below the names
+            var rightText = new List<Entry>();
             bool ucRolesPossible = true;
             try { ucRolesPossible = TeslaVersionHandshake.EveryoneHasMod(); } catch { }
             foreach (var e in Entries()) {
@@ -775,21 +852,22 @@ namespace UnknownsCollection {
                 // does not promise them otherwise (audit 04.10.). The Cursed Pirate needs two impostors.
                 if (!ucRolesPossible && e.key != null && e.key.StartsWith("uc.")) continue;
                 if (e.name == "Cursed Pirate" && !CursedPirate.EnoughImpostors()) continue;
-                if (q.Length > 0 && !e.name.ToLowerInvariant().Contains(q)) continue;
+                bool inName = q.Length == 0 || e.name.ToLowerInvariant().Contains(q);
+                if (!inName && (q.Length < 3 || !LowerText(e.key).Contains(q))) continue;
                 if (e.faction == Faction.Impostor || e.faction == Faction.Neutral || e.faction == Faction.Ghost)
-                    left.Add(e);
+                    (inName ? left : leftText).Add(e);
                 else
-                    right.Add(e);
+                    (inName ? right : rightText).Add(e);
             }
 
-            var leftLines = ColumnLines(left);
-            var rightLines = ColumnLines(right);
+            var leftLines = ColumnLines(left, leftText);
+            var rightLines = ColumnLines(right, rightText);
             maxScroll = Mathf.Max(0, Mathf.Max(leftLines.Count, rightLines.Count) - visible);
             scrollLines = Mathf.Clamp(scrollLines, 0, maxScroll);
             RenderColumn(leftLines, colLeft, listTop, rowW, visible);
             RenderColumn(rightLines, colRight, listTop, rowW, visible);
 
-            if (left.Count == 0 && right.Count == 0) {
+            if (leftLines.Count == 0 && rightLines.Count == 0) {
                 var none = NewText(listRoot.transform,
                     q.Length > 0 ? T("uc.helpui.no_matches") : T("uc.helpui.none_enabled"),
                     1.25f, new Color(1f, 1f, 1f, 0.7f));
@@ -813,7 +891,7 @@ namespace UnknownsCollection {
         }
 
         // A column's virtual lines: a null entry marks a section header for `header`.
-        private static List<(Entry e, Faction header)> ColumnLines(List<Entry> list) {
+        private static List<(Entry e, Faction header)> ColumnLines(List<Entry> list, List<Entry> inText) {
             var lines = new List<(Entry, Faction)>();
             Faction? last = null;
             foreach (var e in list) {
@@ -823,6 +901,8 @@ namespace UnknownsCollection {
                 }
                 lines.Add((e, e.faction));
             }
+            if (inText.Count > 0) lines.Add((null, Faction.InText));
+            foreach (var e in inText) lines.Add((e, e.faction));
             return lines;
         }
 
@@ -844,7 +924,7 @@ namespace UnknownsCollection {
                     new Vector2(rowW, RowH * 0.9f), CardBg, 5, SortMid);
                 Color rowCol;
                 try { rowCol = e.color(); } catch { rowCol = Color.white; }
-                var row = NewText(listRoot.transform, e.name, 1.35f, rowCol);
+                var row = NewText(listRoot.transform, e.name, 1.35f, Readable(rowCol));
                 row.transform.localPosition = new Vector3(x + 0.12f, y, -0.1f);
                 var entry = e;
                 hits.Add(new HitBox {
@@ -897,10 +977,10 @@ namespace UnknownsCollection {
                 selected = e;
                 if (e == null || detailTitle == null) return;
                 detailTitle.text = e.name;
-                detailTitle.color = e.color();
+                detailTitle.color = Readable(e.color());
                 detailTeam.text = FactionTeamLine(e.faction);
                 detailTeam.color = FactionColor(e.faction);
-                detailBody.text = T(e.key);
+                ShowBody(T(e.key));
                 BuildStage(e);
             } catch { }
         }
@@ -1989,7 +2069,9 @@ namespace UnknownsCollection {
                     bool visible = ((__instance.UseButton.Exists() && __instance.UseButton.IsUp())
                                     || (__instance.PetButton.Exists() && __instance.PetButton.IsUp()))
                                    && !UCFast.MeetingUp && !UCFast.ExileUp;
-                    if (button.IsOn() != visible) button.Show(visible);
+                    // the "?" has the same sorting as the guide's text and shone through the open card
+                    bool showButton = visible && panel.Gone();
+                    if (button.IsOn() != showButton) button.Show(showButton);
                     if (!visible) { if (panel.Exists()) ClosePanel(); return; }
                     FollowCornerButton(__instance);
 
@@ -2032,8 +2114,11 @@ namespace UnknownsCollection {
                             }
                             if (changed) { scrollLines = 0; BuildList(); }
                         }
+                        local = panel.transform.InverseTransformPoint(world);
                         float wheel = Input.mouseScrollDelta.y;
-                        if (Mathf.Abs(wheel) > 0.01f && !langDropdownOpen) {
+                        if (Mathf.Abs(wheel) > 0.01f && !langDropdownOpen && bodyPages > 1 && local.x > cardLeftEdge)
+                            TurnPage(wheel > 0f ? -1 : 1);
+                        else if (Mathf.Abs(wheel) > 0.01f && !langDropdownOpen) {
                             int next = Mathf.Clamp(scrollLines - (int)Mathf.Sign(wheel) * 2, 0, maxScroll);
                             if (next != scrollLines) { scrollLines = next; BuildList(); }
                         }
@@ -2043,7 +2128,6 @@ namespace UnknownsCollection {
                             // dimmed while unfocused so "click first, then type" is readable at a glance
                             searchLabel.color = new Color(1f, 1f, 1f, searchFocused ? 0.95f : 0.55f);
                         }
-                        local = panel.transform.InverseTransformPoint(world);
                         foreach (var h in hits) {
                             if ((h?.hover).Gone() || h.anchor.Gone()) continue;
                             bool over = Mathf.Abs(local.x - h.anchor.LocalPos().x) < h.w / 2f
@@ -2064,7 +2148,7 @@ namespace UnknownsCollection {
                     // The "?" button is NOT scaled (AspectPosition-anchored), so its test stays in
                     // world space.
                     Vector3 bp = button.WorldPos();
-                    if (Mathf.Abs(world.x - bp.x) < 0.35f && Mathf.Abs(world.y - bp.y) < 0.35f) {
+                    if (panel.Gone() && Mathf.Abs(world.x - bp.x) < 0.35f && Mathf.Abs(world.y - bp.y) < 0.35f) {
                         TogglePanel();
                         return;
                     }

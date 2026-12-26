@@ -213,10 +213,16 @@ namespace UnknownsCollection {
 
         private static bool ActiveClipPlayedOut() {
             try {
-                var clip = UCAssets.GetClipByName(activeClipName);
+                var clip = UCAssets.LoadedClip(activeClipName);
                 if (clip.Gone()) return false;
                 return activeResumePos + (Time.time - activePlayStart) >= clip.length - 0.1f;
             } catch { return false; }
+        }
+
+        /// <summary>Unpack a clip this round will probably need in the background, so its start does not freeze the
+        /// picture (0.1 to 0.6 s per track). Nothing for a cue the player switched off.</summary>
+        public static void Warm(string cueId, string clipName) {
+            try { if (CueAudible(cueId)) UCAssets.WarmClip(clipName); } catch { }
         }
 
         private static void StartCue(Cue cue) {
@@ -230,8 +236,11 @@ namespace UnknownsCollection {
 
         private static AudioSource StartClip(string clipName, bool loop, float resumePos) {
             try {
-                var clip = UCAssets.GetClipByName(clipName);
-                if (clip == null || SoundManager.Instance == null) return null;
+                // Not unpacked yet: it comes from the background, Tick asks again every frame and the music starts a
+                // moment later instead of freezing the picture.
+                var clip = UCAssets.LoadedClip(clipName);
+                if (clip.Gone()) { UCAssets.WarmClip(clipName); return null; }
+                if (SoundManager.Instance == null) return null;
                 // StopSound is CLIP-based: if this very clip is still fading out from an earlier
                 // displacement, stop it HARD first - the same clip must never run twice.
                 if (fadingClipName == clipName) {
@@ -283,7 +292,7 @@ namespace UnknownsCollection {
         [HarmonyPatch(typeof(HudManager), nameof(HudManager.Update))]
         static class TickPatch {
             public static void Postfix() {
-                try { Tick(); } catch { }
+                try { UCAssets.WarmStep(); Tick(); } catch { }
             }
         }
 

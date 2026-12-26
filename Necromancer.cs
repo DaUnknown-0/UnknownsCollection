@@ -279,7 +279,7 @@ namespace UnknownsCollection {
             if (!AmHost()) return;
             if (!active) return;
             if (InMeeting()) {
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Necromancer] raise request rejected (meeting on host).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Necromancer] raise request rejected (meeting on host).");
                 return;
             }
             var p = Helpers.playerById(pid);
@@ -292,23 +292,23 @@ namespace UnknownsCollection {
             // the SnapTo in ApplyRaise) or one whose body went cold minutes ago. Same shape as
             // Saboteur.HostHandleRequestKill: the host re-checks what the client claimed.
             if (!p.Data.IsDead) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Necromancer] raise request rejected: player {pid} is alive.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Necromancer] raise request rejected: player {pid} is alive.");
                 return;
             }
             if (!deathAt.TryGetValue(pid, out float diedAt)
                 || Time.time - diedAt > (Freshness?.getFloat() ?? 60f)) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Necromancer] raise request rejected: corpse of {pid} is cold or unknown.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Necromancer] raise request rejected: corpse of {pid} is cold or unknown.");
                 return;
             }
             DeadBody corpse = null;
             foreach (var db in GetDeadBodies())
                 if (db != null && db.ParentId == pid) { corpse = db; break; }
             if (corpse == null) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Necromancer] raise request rejected: no body for {pid} on the host.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Necromancer] raise request rejected: no body for {pid} on the host.");
                 return;
             }
             if (necromancer == null || !IsAlive(necromancer)) {
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Necromancer] raise request rejected: no living Necromancer.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Necromancer] raise request rejected: no living Necromancer.");
                 return;
             }
             // Range check with the same slack the Saboteur's console check uses: the host's view of
@@ -316,7 +316,7 @@ namespace UnknownsCollection {
             // during which the Necromancer must not move anyway, so the tolerance only absorbs jitter.
             float dist = Vector2.Distance(necromancer.GetTruePosition(), (Vector2)corpse.TruePosition);
             if (dist > RaiseRange + RaiseRangeTolerance) {
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Necromancer] raise request rejected: Necromancer is {dist:0.00} away from the corpse of {pid}.");
                 return;
             }
@@ -369,12 +369,12 @@ namespace UnknownsCollection {
             if (active && AmHost() && !(HasTasks?.getBool() ?? false)) {
                 try {
                     necromancer.Data.RpcSetTasks(new Il2CppStructArray<byte>(0));
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[Necromancer] stripped {necromancer.Data.PlayerName}'s tasks (server-visible).");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Necromancer] stripped {necromancer.Data.PlayerName}'s tasks (server-visible).");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Necromancer] own task strip failed: {e}");
                 }
             }
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo(
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                 $"[Necromancer] The Necromancer is {necromancer.Data?.PlayerName}.");
         }
 
@@ -416,7 +416,7 @@ namespace UnknownsCollection {
                 if (AmHost()) {
                     try {
                         p.Data.RpcSetTasks(new Il2CppStructArray<byte>(0));
-                        UnknownsCollectionPlugin.Logger?.LogInfo(
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                             $"[Necromancer] stripped {p.Data.PlayerName}'s tasks (server-visible).");
                     } catch (Exception ex) {
                         UnknownsCollectionPlugin.Logger?.LogError($"[Necromancer] task strip failed: {ex}");
@@ -437,7 +437,7 @@ namespace UnknownsCollection {
                     if (hud != null && hud.Chat != null)
                         hud.Chat.AddChat(PlayerControl.LocalPlayer, UCLocalization.Tr("uc.ui.necromancer.raised"));
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Necromancer] raised {p.Data.PlayerName} ({thralls.Count} thrall(s)).");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Necromancer] ApplyRaise failed: {e}");
@@ -552,7 +552,7 @@ namespace UnknownsCollection {
                             channelStart = Time.time;
                             channelTargetId = body.ParentId;
                             channelStartPos = here;
-                            UnknownsCollectionPlugin.Logger?.LogInfo(
+                            RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                                 $"[Necromancer] channel started on corpse of player {body.ParentId}.");
                         },
                         () => IsLocalNecromancer()
@@ -703,7 +703,7 @@ namespace UnknownsCollection {
                 foreach (byte id in thralls.ToList()) {
                     var p = UCFast.Player(id);
                     if (!IsAlive(p)) continue;
-                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                         $"[Necromancer] master gone - thrall {p.Info().PlayerName} collapses.");
                     Helpers.MurderPlayer(p, p, false);
                 }
@@ -735,7 +735,7 @@ namespace UnknownsCollection {
             if (!WinConditionHolds()) return;
             if (Time.time < nextWinTry) return;
             nextWinTry = Time.time + 2f;
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Necromancer] the living are his - ending the game.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Necromancer] the living are his - ending the game.");
             GameManager.Instance.RpcEndGame((GameOverReason)NecromancerWinReason, false);
         }
 
@@ -804,7 +804,7 @@ namespace UnknownsCollection {
                         // The canonical path (sets VotedFor + flag + overlay); 253 = skip. The vote
                         // is weightless anyway - this only satisfies TOR's "everyone voted" check.
                         try { ps.SetVote(253); } catch { ps.VotedFor = 253; }
-                        UnknownsCollectionPlugin.Logger?.LogInfo(
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                             $"[Necromancer] thrall {ps.TargetPlayerId} auto-skipped (no meeting delay).");
                     }
                 } catch (Exception e) {
@@ -851,7 +851,7 @@ namespace UnknownsCollection {
                             EndGameResult.CachedWinners.Add(new CachedPlayerData(p.Data));
                     }
                     SetWinCondition(14); // Bug 12, Collector 13 - own banner below
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Necromancer] The Necromancer and his army win!");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Necromancer] The Necromancer and his army win!");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Necromancer] OnGameEnd failed: {e}");
                 }

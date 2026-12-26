@@ -156,7 +156,7 @@ namespace UnknownsCollection {
             ClearMarks();
             if (!active) return;
             UCPromotion.Claim(id);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[CursedPirate] The Cursed Pirate is {pirate.Data?.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[CursedPirate] The Cursed Pirate is {pirate.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySet(playerId);
@@ -170,7 +170,7 @@ namespace UnknownsCollection {
             if (me == null) return;
             if (Alive(me) && IsImpostor(me) && me.PlayerId != pirate.PlayerId) {
                 marks[targetId] = Time.time + ShowFor;
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[CursedPirate] spyglass: {target.Data.PlayerName} shown for {ShowFor:F0} s.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[CursedPirate] spyglass: {target.Data.PlayerName} shown for {ShowFor:F0} s.");
             } else if (me.PlayerId == targetId && (Chill?.getBool() ?? false)) {
                 try { Helpers.showFlash(new Color(0.55f, 0.8f, 1f, 1f), 0.8f); } catch { }
                 try { HudManager.Instance?.Chat?.AddChat(me, UCLocalization.Tr("uc.ui.cursedpirate.chill")); } catch { }

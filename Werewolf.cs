@@ -458,6 +458,7 @@ namespace UnknownsCollection {
             (OnlyAsLastImpostor == null || !OnlyAsLastImpostor.getBool() || IsLastImpostor())
             && meetingsHeld + 1 >= (int)(EarliestRound?.getFloat() ?? 1f);
 
+        private static bool musicWarm;      // this round's music was unpacked in the background already
         private static string MusicClipName() =>
             musicVariant <= 0 ? "werewolf_form_music" : $"werewolf_form_music{musicVariant + 1}";
 
@@ -597,6 +598,7 @@ namespace UnknownsCollection {
             everTransformed = false;
             if (active) UCPromotion.Claim(id);
             musicVariant = Mathf.Clamp(variant, 0, MusicVariants - 1);
+            musicWarm = false;
             wolfForm = false;
             formEndTime = 0f;
             howlNight = false;
@@ -609,7 +611,7 @@ namespace UnknownsCollection {
             exhaustSlowUntil = 0f;
             lastWoundTime = -99f;
             if (active)
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Werewolf] The Werewolf is {werewolf.Data?.PlayerName} (music variant {musicVariant + 1}).");
         }
 
@@ -652,7 +654,7 @@ namespace UnknownsCollection {
                     if (me != null && me.killTimer > 0f)
                         me.SetKillTimer(me.killTimer * (1f - KillReductionValue()));
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Werewolf] Wolf form ON for {secs:F1}s.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Werewolf] Wolf form ON for {secs:F1}s.");
             } else {
                 wolfForm = false;
                 formEndTime = 0f;
@@ -672,7 +674,7 @@ namespace UnknownsCollection {
                     chargeLeft = ChargeTimeValue();   // the next transformation must be charged again
                     chargeReadyAnnounced = false;
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Werewolf] Wolf form OFF.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Werewolf] Wolf form OFF.");
             }
         }
 
@@ -700,14 +702,14 @@ namespace UnknownsCollection {
                     chargeLeft = ChargeTimeValue();   // the howl spends the charge, like the form
                     chargeReadyAnnounced = false;
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Werewolf] Howl night ON for {secs:F1}s.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Werewolf] Howl night ON for {secs:F1}s.");
             } else {
                 if (!howlNight) return;
                 howlNight = false;
                 howlEndTime = 0f;
                 UCAssets.PlayWerewolfRevertAt(at ?? howlSpot);
                 UCMusic.Release(MusicCue);
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Werewolf] Howl night OFF.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Werewolf] Howl night OFF.");
             }
         }
 
@@ -758,7 +760,7 @@ namespace UnknownsCollection {
                 var me = PlayerControl.LocalPlayer;
                 if (me != null) me.SetKillTimer(BaseKillCooldown()); // straight to maximum
             }
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Werewolf] Silver wound applied.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Werewolf] Silver wound applied.");
         }
 
         // Shared entry point of the two TRAP sources (Trapper + UC Saboteur). Only the werewolf's own
@@ -901,7 +903,7 @@ namespace UnknownsCollection {
                     int chance = SpawnRate.getSelection() * 10;
                     if (rnd.Next(1, 101) > chance) return;
                     if (!MapHasLightsSabotage()) {
-                        UnknownsCollectionPlugin.Logger?.LogInfo("[Werewolf] this map has no Lights sabotage - not handed out.");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Werewolf] this map has no Lights sabotage - not handed out.");
                         return;
                     }
 
@@ -1003,6 +1005,7 @@ namespace UnknownsCollection {
                     // 1. Safety net: the beast dies/leaves -> the form dies with it (the murder/exile
                     //    postfixes below do this too; this catches every remaining path).
                     if ((wolfForm || howlNight) && !IsAlive(werewolf)) EndFormSilent();
+                    if (!musicWarm) { musicWarm = true; UCMusic.Warm(MusicCue, MusicClipName()); }   // long before the first change
 
                     // 1b. The howl's night ends after its time, announced by the owner, with the same
                     //     half-second local fallback as the form below.
@@ -1030,6 +1033,8 @@ namespace UnknownsCollection {
                         UCMusic.Request(MusicCue, MusicClipName(), MusicPriority, MusicVolume,
                                         Mathf.Max(0f, (wolfForm ? formEndTime : howlEndTime) - Time.time), true);
                     }
+
+                    if (wolfForm && Hunter.active && IsAlive(Hunter.hunter)) WerewolfFx.WarmDeathFrames();
 
                     if (!IsLocalWerewolf()) return;
 
@@ -1553,7 +1558,7 @@ namespace UnknownsCollection {
                     var dead = entry.Key;
                     if (dead?.player == null || dead.player.PlayerId != target.PlayerId) continue;
                     Bait.active.Remove(dead);
-                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                         "[Werewolf] wolf form ignored a Bait - self-report cancelled.");
                 }
             }
@@ -1787,7 +1792,7 @@ namespace UnknownsCollection {
             cuffSeen = true;
             if (!wolfForm && !howlNight) return;
             if (DeputyHandcuffsRevert != null && !DeputyHandcuffsRevert.getBool()) return;
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Werewolf] cuffed in the wolf's night - ending it (state check).");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Werewolf] cuffed in the wolf's night - ending it (state check).");
             EndNight();
         }
 

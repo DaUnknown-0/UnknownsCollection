@@ -217,7 +217,7 @@ namespace UnknownsCollection {
             siphoner = Helpers.playerById(id);
             active = siphoner != null;
             if (active) UCPromotion.Claim(id);
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Siphoner] The Siphoner is {siphoner.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Siphoner] The Siphoner is {siphoner.Data?.PlayerName}.");
         }
 
         // The targeted Impostor's OWN kill timer is pushed back by the penalty; everyone else ignores it.

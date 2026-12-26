@@ -276,7 +276,7 @@ namespace UnknownsCollection {
                 foreach (var h in hits)
                     if (h.Exists() && !h.isTrigger) {
                         if (logBlockers)
-                            UnknownsCollectionPlugin.Logger?.LogInfo(
+                            RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                                 $"[Poltergeist] manifest blocked by '{h.name}' (layer {h.gameObject.layer})");
                         return false;
                     }
@@ -328,7 +328,7 @@ namespace UnknownsCollection {
             try {
                 if (!Poltergeist.IsLocalPoltergeist() || IsManifested) return;
                 bool cycled = false;
-                if (Input.GetKeyDown(KeyCode.K)) {
+                if (Input.GetKeyDown(KeyCode.K) && Poltergeist.KeysFree()) {
                     var living = UCFast.Players
                         .Where(IsValidTemplate).OrderBy(p => p.PlayerId).ToList();
                     if (living.Count > 0) {

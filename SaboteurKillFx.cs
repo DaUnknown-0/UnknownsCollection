@@ -176,6 +176,7 @@ namespace UnknownsCollection {
             }
             if (markerGo.Gone()) {
                 markerGo = UCFx.NewFxRoot("SaboteurMark", markerPos, -1.3f);
+                StreamPrivate.Hide(markerGo);
                 markerParts = UCFx.MakeParts(markerGo, 8, i => UCFx.Dot);
             }
             markerGo.Show(true);

@@ -610,7 +610,7 @@ namespace UnknownsCollection {
                 if (info == null || info.Complete) continue;
                 try { me.RpcCompleteTask(id); done++; } catch { }
             }
-            UnknownsCollectionPlugin.Logger?.LogInfo(
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                 $"[Gambler] re-completed {done}/{recompleteIds.Count} task(s) after the reset{(late && !(resetLanded && objectsReady) ? " (fallback)" : "")}.");
             recompleteIds.Clear();
             recompleteSince = -1f;
@@ -691,7 +691,7 @@ namespace UnknownsCollection {
                 try {
                     if (!active || gambler == null || gambler.PlayerId != targetId) return;
                     if (Sidekick.sidekick == null || Sidekick.sidekick.PlayerId != targetId) return;
-                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                         "[Gambler] carrier became the Jackal's sidekick - modifier withdrawn.");
                     WithdrawLocal();
                 } catch (Exception e) {
@@ -713,7 +713,7 @@ namespace UnknownsCollection {
                     if (!AmHost() || !cooldownEffectActiveThisRound) return;
                     if (Sidekick.sidekick == null || Sidekick.sidekick.PlayerId != targetId) return;
                     WriteCooldownEffect(targetId, lastCooldownMult, Time.time + 600f);
-                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                         "[Gambler] fresh sidekick caught up to the round's active cooldown effect.");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Gambler] sidekick cooldown catch-up failed: {e}");
@@ -826,7 +826,7 @@ namespace UnknownsCollection {
                     // and that client kept a Gambler the rest had withdrawn. TOR's procedure body still
                     // sets Sidekick.sidekick everywhere, so this check agrees on every client.
                     if (gambler.Exists() && Sidekick.sidekick.Exists() && Sidekick.sidekick.PlayerId == gambler.PlayerId) {
-                        UnknownsCollectionPlugin.Logger?.LogInfo("[Gambler] carrier is the Jackal's sidekick - modifier withdrawn (state check).");
+                        RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Gambler] carrier is the Jackal's sidekick - modifier withdrawn (state check).");
                         WithdrawLocal();
                         return;
                     }
@@ -1162,7 +1162,7 @@ namespace UnknownsCollection {
 
                 gambler.Data.RpcSetTasks(typeIds);
                 SendRevertTasks(keepComplete);
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Gambler] revoked {take} task(s) ({keepComplete.Count} re-completed).");
                 return true;
             } catch (Exception e) {

@@ -281,15 +281,15 @@ namespace UnknownsCollection {
         public static void PlayCloneShimmer(UnityEngine.Vector2 at, float volume = 0.7f) => PlayAt("illusionist_clone", at, volume);
         public static void PlayPoisonGurgle(float volume = VolStd) => Play("poisoner_poison", volume);
         public static void PlayScoutWhoosh(UnityEngine.Vector2 at, float volume = 0.7f) => PlayAt("scout_whoosh", at, volume);
-        public static void PlaySiphonerDrain(float volume = VolSoft) => Play("siphoner_drain", volume);
+        public static void PlaySiphonerDrain(float volume = VolSoft) => PlayOwn("siphoner_drain", volume);
         public static void PlayWitnessSting(float volume = VolStd) => Play("witness_sting", volume);
         public static void PlayShadeVanish(float volume = 0.7f) => Play("shade_vanish", volume);
-        public static void PlayFollowerShift(float volume = VolStd) => Play("follower_shift", volume);
-        public static void PlayCopycatLearn(float volume = 0.7f) => Play("copycat_learn", volume);
+        public static void PlayFollowerShift(float volume = VolStd) => PlayOwn("follower_shift", volume);
+        public static void PlayCopycatLearn(float volume = 0.7f) => PlayOwn("copycat_learn", volume);
 
         public static void PlayRelicPickup(UnityEngine.Vector2 at, float volume = 0.7f) => PlayAt("collector_pickup", at, volume);
         public static void PlayCollectorWin(float volume = 0.85f) => Play("collector_win", volume);
-        public static void PlayManipulatorWarp(float volume = 0.7f) => Play("manipulator_warp", volume);
+        public static void PlayManipulatorWarp(float volume = 0.7f) => PlayOwn("manipulator_warp", volume);
 
         // Burning-fuse loop (seamless clip): started for the bomb carrier, stopped on pass/explode.
         // Returns the looping AudioSource so callers can escalate the loop (volume/pitch ramp toward
@@ -316,28 +316,28 @@ namespace UnknownsCollection {
         // embedded LogicalName already matches this class's standard "UnknownsCollection.Resources.<name>.raw"
         // convention (verified against the csproj - no path deviation needed).
         public static void PlayTeslaWarning(float volume = VolStd) => Play("tesla_warning", volume);
-        public static void PlayTeslaPromote(float volume = VolStd) => Play("tesla_promote", volume);
+        public static void PlayTeslaPromote(float volume = VolStd) => PlayOwn("tesla_promote", volume);
         public static void PlayTeslaPulse(float volume = VolSoft) => Play("tesla_pulse", volume);
         // Heard as far as the discharge flash is seen (TeslaKillFx.FlashRange 12), not across most of
         // the map on the default 4-22 curve (audit 04.10.).
         public static void PlayTeslaDischargeAt(UnityEngine.Vector2 at, float volume = VolLoud) => PlayAt("tesla_discharge", at, volume, 3f, 12f);
-        public static void PlayTeslaSelect(float volume = VolSoft) => Play("tesla_select", volume);
+        public static void PlayTeslaSelect(float volume = VolSoft) => PlayOwn("tesla_select", volume);
 
         // ---- Sounds: Illusionist / Copycat ----
         public static void PlayIllusionistUnravelAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("illusionist_unravel", at, volume);
         public static void PlayIllusionistDenyAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("illusionist_deny", at, volume);
-        public static void PlayIllusionistRecord(float volume = VolSoft) => Play("illusionist_record", volume);
-        public static void PlayCopycatWard(float volume = VolStd) => Play("copycat_ward", volume);
-        public static void PlayCopycatMiss(float volume = VolSoft) => Play("copycat_miss", volume);
+        public static void PlayIllusionistRecord(float volume = VolSoft) => PlayOwn("illusionist_record", volume);
+        public static void PlayCopycatWard(float volume = VolStd) => PlayOwn("copycat_ward", volume);
+        public static void PlayCopycatMiss(float volume = VolSoft) => PlayOwn("copycat_miss", volume);
 
         // ---- Sounds: Maniac / Poisoner / Silencer ----
         public static void PlayManiacPassAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("maniac_pass", at, volume);
-        public static void PlayManiacPlant(float volume = VolSoft) => Play("maniac_plant", volume);
+        public static void PlayManiacPlant(float volume = VolSoft) => PlayOwn("maniac_plant", volume);
         public static void PlayPoisonerAntidote(float volume = VolStd) => Play("poisoner_antidote", volume);
-        public static void PlaySilencerMark(float volume = VolSoft) => Play("silencer_mark", volume);
+        public static void PlaySilencerMark(float volume = VolSoft) => PlayOwn("silencer_mark", volume);
 
         // ---- Sounds: Saboteur (scan/defuse minigame + misc cues) ----
-        public static void PlaySaboteurMark(float volume = VolSoft) => Play("saboteur_mark", volume);
+        public static void PlaySaboteurMark(float volume = VolSoft) => PlayOwn("saboteur_mark", volume);
         public static void PlaySaboteurScanHit(float volume = VolSoft) => Play("saboteur_scanhit", volume);
         public static void PlaySaboteurScanMiss(float volume = VolSoft) => Play("saboteur_scanmiss", volume);
         public static void PlaySaboteurSafe(float volume = VolStd) => Play("saboteur_safe", volume);
@@ -348,12 +348,12 @@ namespace UnknownsCollection {
         // ---- Sounds: Crew-side (Shade / Witness / Siphoner) ----
         public static void PlayShadeRevealAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("shade_reveal", at, volume);
         public static void PlayWitnessNote(float volume = VolStd) => Play("witness_note", volume);
-        public static void PlaySiphonerStop(float volume = VolSoft) => Play("siphoner_stop", volume);
+        public static void PlaySiphonerStop(float volume = VolSoft) => PlayOwn("siphoner_stop", volume);
 
         // ---- Sounds: Collector / Manipulator / Beacon ----
-        public static void PlayCollectorReady(float volume = VolStd) => Play("collector_ready", volume);
-        public static void PlayCollectorChannel(float volume = VolSoft) => Play("collector_channel", volume);
-        public static void PlayManipulatorEnd(float volume = VolStd) => Play("manipulator_end", volume);
+        public static void PlayCollectorReady(float volume = VolStd) => PlayOwn("collector_ready", volume);
+        public static void PlayCollectorChannel(float volume = VolSoft) => PlayOwn("collector_channel", volume);
+        public static void PlayManipulatorEnd(float volume = VolStd) => PlayOwn("manipulator_end", volume);
         public static void PlayBeaconShare(float volume = VolSoft) => Play("beacon_share", volume);
 
         // ---- Sounds: Werewolf ----
@@ -367,14 +367,14 @@ namespace UnknownsCollection {
         // Non-positional howl (WEREWOLF_PLAN.md 5.2). Used by the victory scene on the END SCREEN,
         // where there is no ship, no local player position and therefore nothing to attenuate against.
         public static void PlayWerewolfHowl(float volume = VolLoud) => Play("werewolf_howl", volume);
-        public static void PlayWerewolfGrowl(float volume = VolSoft) => Play("werewolf_growl", volume);
+        public static void PlayWerewolfGrowl(float volume = VolSoft) => PlayOwn("werewolf_growl", volume);
         public static void PlayWerewolfKillAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("werewolf_kill", at, volume);
         public static void PlayWerewolfSilverAt(UnityEngine.Vector2 at, float volume = VolStd) => PlayAt("werewolf_silver", at, volume);
         // Heartbeat: the alpha-charge tension cue, local to the werewolf only (it would otherwise leak
         // "a werewolf is charging" to bystanders). Loops until StopWerewolfHeartbeat().
         public static AudioSource PlayWerewolfHeartbeatLoop(float volume = VolSoft) {
             try {
-                var source = Play("werewolf_heartbeat", volume);
+                var source = PlayOwn("werewolf_heartbeat", volume);
                 if (source != null) source.loop = true;
                 return source;
             } catch { return null; }
@@ -426,11 +426,15 @@ namespace UnknownsCollection {
         // Both are self-only: the stamp fires when a crew completion lands in his queue, the rewind
         // when a revert goes through. Bystanders must never hear either (info-leak rule), so there is
         // deliberately no PlayAt variant.
-        public static void PlayAuditorStamp(float volume = VolSoft) => Play("auditor_stamp", volume);
-        public static void PlayAuditorRevert(float volume = VolStd) => Play("auditor_revert", volume);
+        public static void PlayAuditorStamp(float volume = VolSoft) => PlayOwn("auditor_stamp", volume);
+        public static void PlayAuditorRevert(float volume = VolStd) => PlayOwn("auditor_revert", volume);
 
         // ---- Sounds: UI / meta ----
         public static void PlayUcReveal(float volume = VolStd) => Play("uc_reveal", volume);
+
+        // A cue only the owner of a role hears: it names the role, so it is left out while Unknown's Smokescreen
+        // keeps private sounds away from the stream. Cues for victims and public ones go through Play as before.
+        private static AudioSource PlayOwn(string name, float volume) => StreamPrivate.MuteSound ? null : Play(name, volume);
 
         // Plays a clip locally (no distance/positioning) and returns the AudioSource so callers can
         // further configure it (e.g. loop, or feed it into PlayAt's panning below).
@@ -536,7 +540,7 @@ namespace UnknownsCollection {
             if (clips.TryGetValue(name, out var cached) && cached.Exists()) return cached;
             if (failedClips.Contains(name)) return null; // already known bad - don't hammer LoadRawClip again
             string res = $"UnknownsCollection.Resources.{name}.ogg";
-            var clip = LoadRawClip(res, name);
+            var clip = warming.TryGetValue(name, out var half) ? FinishNow(name, half) : LoadRawClip(res, name);
             clips[name] = clip;
             // an outsourced clip that is still downloading is not "bad": it is tried again on the next call
             if (clip.Gone() && !UCAssetStore.Waiting(res)) failedClips.Add(name);
@@ -567,25 +571,99 @@ namespace UnknownsCollection {
         // use it to "verify" these assets, only NVorbis).
         private static AudioClip LoadRawClip(string path, string clipName) {
             try {
-                using Stream stream = UCAssetStore.Open(path);   // embedded or downloaded (UCAssetStore)
-                if (stream == null) return null;
-                using var vorbis = new NVorbis.VorbisReader(stream, false);
-                int channels = vorbis.Channels;          // all UC assets: 2
-                int sampleRate = vorbis.SampleRate;      // all UC assets: 48000
-                var samples = new float[vorbis.TotalSamples * channels];
-                int total = 0;
-                while (total < samples.Length) {
-                    int read = vorbis.ReadSamples(samples, total, samples.Length - total);
-                    if (read <= 0) break;
-                    total += read;
-                }
-                AudioClip clip = AudioClip.Create(clipName, samples.Length / channels, channels, sampleRate, false);
-                clip.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
-                ClipFill.SetData(clip, samples, channels);   // not SetData(float[]): one il2cpp array per clip (ClipFill)
+                var pcm = Decode(path);
+                if (pcm == null) return null;
+                var clip = CreateClip(clipName, pcm);
+                ClipFill.SetData(clip, pcm.Data, pcm.Channels);   // not SetData(float[]): one il2cpp array per clip (ClipFill)
                 return clip;
             } catch {
                 return null;
             }
+        }
+
+        private sealed class Pcm { public float[] Data; public int Channels, Rate; }
+
+        // No Unity in here, runs on any thread.
+        private static Pcm Decode(string path) {
+            using Stream stream = UCAssetStore.Open(path);   // embedded or downloaded (UCAssetStore)
+            if (stream == null) return null;
+            using var vorbis = new NVorbis.VorbisReader(stream, false);
+            int channels = vorbis.Channels;                  // all UC assets: 2, 48000 Hz
+            var samples = new float[vorbis.TotalSamples * channels];
+            int total = 0;
+            while (total < samples.Length) {
+                int read = vorbis.ReadSamples(samples, total, samples.Length - total);
+                if (read <= 0) break;
+                total += read;
+            }
+            return new Pcm { Data = samples, Channels = channels, Rate = vorbis.SampleRate };
+        }
+
+        private static AudioClip CreateClip(string name, Pcm pcm) {
+            var clip = AudioClip.Create(name, pcm.Data.Length / pcm.Channels, pcm.Channels, pcm.Rate, false);
+            clip.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontSaveInEditor;
+            return clip;
+        }
+
+        // ---- unpacking in the background (music: 0.1 to 0.6 s per track in one frame before) ----
+        // WarmClip decodes on a worker thread, WarmStep copies the samples into the clip a piece per frame, LoadedClip
+        // answers without ever decoding. GetClip still gives the clip at once and finishes what is left here itself.
+        private sealed class Warming { public System.Threading.Tasks.Task<Pcm> Work; public Pcm Pcm; public AudioClip Clip; public int At; }
+        private static readonly Dictionary<string, Warming> warming = new();
+        private const int WarmFloatsPerFrame = 16384 * 8;       // about 0.7 s of stereo sound, well below a millisecond or two
+
+        internal static AudioClip LoadedClip(string name) {
+            if (name == null) return null;
+            if (externalClips.TryGetValue(name, out var ext) && ext.Exists()) return ext;
+            if (!clips.TryGetValue(name, out var clip) || !clip.Exists()) return null;
+            usedClips.Add(name);
+            return clip;
+        }
+
+        internal static void WarmClip(string name) {
+            if (name == null || warming.ContainsKey(name) || failedClips.Contains(name) || LoadedClip(name).Exists()) return;
+            string res = $"UnknownsCollection.Resources.{name}.ogg";
+            if (!UCAssetStore.Exists(res)) {
+                if (!UCAssetStore.Waiting(res)) failedClips.Add(name);
+                return;
+            }
+            usedClips.Add(name);
+            warming[name] = new Warming { Work = System.Threading.Tasks.Task.Run(() => Decode(res)) };
+        }
+
+        /// <summary>Main thread, every frame of a round: one piece of one clip.</summary>
+        internal static void WarmStep() {
+            if (warming.Count == 0) return;
+            foreach (var kv in warming) {
+                var w = kv.Value;
+                if (w.Pcm == null && !w.Work.IsCompleted) continue;
+                if (!Fill(kv.Key, w, WarmFloatsPerFrame)) return;
+                warming.Remove(kv.Key);                          // done or broken; the enumeration ends here
+                return;
+            }
+        }
+
+        /// true: finished (the clip is in `clips`) or failed
+        private static bool Fill(string name, Warming w, int floats) {
+            try {
+                if (w.Pcm == null) {
+                    w.Pcm = w.Work.GetAwaiter().GetResult();
+                    if (w.Pcm == null) return true;
+                    w.Clip = CreateClip(name, w.Pcm);
+                }
+                if (!ClipFill.Step(w.Clip, w.Pcm.Data, w.Pcm.Channels, ref w.At, floats)) return false;
+                clips[name] = w.Clip;
+            } catch (Exception e) {
+                failedClips.Add(name);
+                UnknownsCollectionPlugin.Logger?.LogWarning($"[UCAssets] unpacking {name} failed: {e.Message}");
+            }
+            return true;
+        }
+
+        private static AudioClip FinishNow(string name, Warming w) {
+            Fill(name, w, int.MaxValue);
+            warming.Remove(name);
+            return clips.TryGetValue(name, out var clip) ? clip : null;
         }
     }
 }

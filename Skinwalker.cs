@@ -138,7 +138,7 @@ namespace UnknownsCollection {
             wornId = byte.MaxValue;
             if (!active) return;
             UCPromotion.Claim(id);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Skinwalker] The Skinwalker is {skinwalker.Data?.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Skinwalker] The Skinwalker is {skinwalker.Data?.PlayerName}.");
         }
 
         public static void MarkFromDraft(byte playerId) => ApplySet(playerId);
@@ -161,7 +161,7 @@ namespace UnknownsCollection {
             wornUntil = lasts == 1 ? Time.time + 45f : lasts == 2 ? Time.time + 90f : float.MaxValue;
             lastVictim = byte.MaxValue;
             ApplyLook();
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Skinwalker] wears the skin of {victim.Data.PlayerName}.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Skinwalker] wears the skin of {victim.Data.PlayerName}.");
         }
 
         private static bool LookBlocked() {
@@ -180,7 +180,7 @@ namespace UnknownsCollection {
             if (wornId == byte.MaxValue) return;
             wornId = byte.MaxValue;
             try { if (skinwalker != null && skinwalker.Data != null && !LookBlocked()) skinwalker.setDefaultLook(); } catch { }
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Skinwalker] skin dropped ({why}).");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Skinwalker] skin dropped ({why}).");
         }
 
         // ---- Kills: remember the Skinwalker's last victim (every client) ----

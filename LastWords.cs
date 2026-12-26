@@ -193,7 +193,7 @@ namespace UnknownsCollection {
                     UCRevealFx.PlayReveal();
                     ShowHint(UCLocalization.Tr("uc.ui.lastwords.hint_set"));
                 }
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[LastWords] Last Words: {carrier.Data?.PlayerName}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[LastWords] Last Words: {carrier.Data?.PlayerName}.");
             }
         }
 
@@ -201,7 +201,7 @@ namespace UnknownsCollection {
             if (!active || id != carrierId) return;
             text = Sanitize(text);
             words = text;
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[LastWords] words saved ({words.Length} chars).");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[LastWords] words saved ({words.Length} chars).");
         }
 
         // Printable characters only, no line breaks, no TMP tags (a "<" would let the author colour
@@ -492,7 +492,7 @@ namespace UnknownsCollection {
             // A message "from yourself" raises no chat notification, so with the chat closed nobody
             // noticed the note (User 04.10.: confirmed). A short hint on screen points to it.
             try { Helpers.showFlash(Color, 1.2f, UCLocalization.Tr("uc.ui.lastwords.posted")); } catch { }
-            UnknownsCollectionPlugin.Logger?.LogInfo("[LastWords] last words posted.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[LastWords] last words posted.");
         }
 
         // The vanilla chat filter, applied the way vanilla applies it to RECEIVED chat: on every

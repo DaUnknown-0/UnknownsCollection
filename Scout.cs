@@ -172,7 +172,7 @@ namespace UnknownsCollection {
             // call always writes instead of trusting a stale value from before.
             lastWrittenLocalAlpha = -1f;
             lastWrittenObservedAlpha = -1f;
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Scout] The Scout is {scout.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Scout] The Scout is {scout.Data?.PlayerName}.");
         }
 
         private static void ApplyActivate() {

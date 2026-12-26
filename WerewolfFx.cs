@@ -402,9 +402,10 @@ namespace UnknownsCollection {
         // In the lobby: a scene that did not play since the last lobby gives its frames back (4.8 MB each).
         private static bool deathUsed, victoryUsed;
         internal static void FreeIdle() {
-            if (!deathUsed && deathFrames != null && deathSeqs.Count == 0 && DeathCarcass.Gone()) {
-                UCAssets.Free(deathFrames);
-                deathFrames = null; deathFramesTried = false;
+            if (!deathUsed && (deathFrames != null || deathWarmed > 0) && deathSeqs.Count == 0 && DeathCarcass.Gone()) {
+                UCAssets.Free(deathLoaded);
+                Array.Clear(deathLoaded, 0, DeathFrameCount);
+                deathFrames = null; deathFramesTried = false; deathWarmed = 0;
             }
             if (!victoryUsed && victoryFrames != null) {
                 UCAssets.Free(victoryFrames);
@@ -413,22 +414,38 @@ namespace UnknownsCollection {
             deathUsed = victoryUsed = false;
         }
 
+        private static string DeathFramePath(int i) => $"UnknownsCollection.Resources.anim.werewolf_death_f{i:00}.png";
+        private static readonly Sprite[] deathLoaded = new Sprite[DeathFrameCount];
+        private static int deathWarmed;
+        private static float nextDeathWarm;
+
+        private static bool LoadDeathFrame(int i) {
+            deathLoaded[i] = UCAssets.GetSprite(DeathFramePath(i), i == DeathFrameCount - 1 ? DeathPpu * 2f : DeathPpu); // the last frame stays on the floor: 896 px
+            return deathLoaded[i].Exists();
+        }
+
+        /// <summary>One frame of the silver death per call, while the beast is out and a Hunter lives: all 24 at the moment
+        /// of the shot made the game stop for a blink. LoadDeathFrames still loads whatever is missing by then.</summary>
+        internal static void WarmDeathFrames() {
+            if (deathFrames != null || deathFramesTried || deathWarmed >= DeathFrameCount || Time.time < nextDeathWarm) return;
+            if (LoadDeathFrame(deathWarmed)) deathWarmed++;
+            else if (UCAssetStore.Waiting(DeathFramePath(deathWarmed))) nextDeathWarm = Time.time + 2f;   // still downloading
+            else deathWarmed = DeathFrameCount;                                                           // missing: nothing to warm
+        }
+
         private static void LoadDeathFrames() {
             deathUsed = true;
             if (deathFramesTried) return;
             deathFramesTried = true;
-            var frames = new Sprite[DeathFrameCount];
             for (int i = 0; i < DeathFrameCount; i++) {
-                frames[i] = UCAssets.GetSprite($"UnknownsCollection.Resources.anim.werewolf_death_f{i:00}.png",
-                                               i == DeathFrameCount - 1 ? DeathPpu * 2f : DeathPpu); // the last frame stays on the floor: 896 px
-                if (frames[i] == null) {
+                if (!LoadDeathFrame(i)) {
                     deathFrames = null;
                     // still downloading (UCAssetStore): try again next time
-                    if (UCAssetStore.Waiting($"UnknownsCollection.Resources.anim.werewolf_death_f{i:00}.png")) deathFramesTried = false;
+                    if (UCAssetStore.Waiting(DeathFramePath(i))) deathFramesTried = false;
                     return;
                 }
             }
-            deathFrames = frames;
+            deathFrames = deathLoaded;
         }
 
         // "at" is a snapshot of the beast's position taken by the CALLER before anything about the
@@ -563,7 +580,7 @@ namespace UnknownsCollection {
                     }
                     var scene = __instance.gameObject.AddComponent<WerewolfVictoryScene>();
                     scene.mgr = __instance;
-                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                         $"[Werewolf] Victory scene armed (impostor win, reason {reason}).");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Werewolf] victory scene failed: {e}");

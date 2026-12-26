@@ -131,17 +131,17 @@ namespace UnknownsCollection {
             // on the Bug's own client.
             var bug = Bug.bug;
             if (armUsedHost || bug == null || bug.Data == null || bug.Data.IsDead) {
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Bug] system crash arm ignored (already used or the Bug is dead).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Bug] system crash arm ignored (already used or the Bug is dead).");
                 return;
             }
             armUsedHost = true;
             armed = true;
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Bug] system crash armed for the next meeting.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Bug] system crash armed for the next meeting.");
         }
 
         private static void ApplyStart(byte seconds) {
             var me = PlayerControl.LocalPlayer;
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Bug] system crash: reboot {seconds} s.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Bug] system crash: reboot {seconds} s.");
             if (me == null || me.Data == null || me.Data.IsDead || MeetingHud.Instance == null) return;
             // The living Bug gets the same blocked screen but watches the others instead of typing a code.
             bool watch = false;
@@ -230,13 +230,13 @@ namespace UnknownsCollection {
             // the next one (User 2026-11-13: the two must not run at the same time).
             if (Maniac.DefuseThisMeeting) {
                 armed = true;
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Bug] system crash postponed: a bomb defuse runs in this meeting.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Bug] system crash postponed: a bomb defuse runs in this meeting.");
                 return;
             }
             float reboot = Reboot();
             if (MeetingSecondsLeft(hud) < reboot + ShowSeconds + 3f) {
                 armed = true;   // not enough voting time for the whole show: the next meeting
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Bug] system crash postponed: too little voting time left.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Bug] system crash postponed: too little voting time left.");
                 return;
             }
             SendStart((byte)Mathf.Clamp(Mathf.RoundToInt(reboot), 1, 60));
@@ -275,7 +275,7 @@ namespace UnknownsCollection {
             // TOR hides the Skip button in emergency meetings when "Block Skipping In Emergency Meetings"
             // is on; the forced vote must not get around that, so the player simply stays unvoted.
             if (SkipBlocked()) {
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Bug] reboot failed, but skipping is blocked in this meeting: no vote cast.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Bug] reboot failed, but skipping is blocked in this meeting: no vote cast.");
                 return;
             }
             foreach (var pva in hud.playerStates) {
@@ -284,7 +284,7 @@ namespace UnknownsCollection {
                 break;
             }
             hud.CmdCastVote(me.PlayerId, SkipVote);
-            UnknownsCollectionPlugin.Logger?.LogInfo("[Bug] reboot failed: local vote Skip.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Bug] reboot failed: local vote Skip.");
         }
 
         // ---- the Bug's button ----

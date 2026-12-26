@@ -46,7 +46,7 @@ namespace UnknownsCollection {
                     try { residue?.Invoke(); }
                     catch (Exception e) { UnknownsCollectionPlugin.Logger?.LogWarning($"[UCThiefSteal] {name} residue: {e.Message}"); }
                     set(thief.PlayerId);
-                    UnknownsCollectionPlugin.Logger?.LogInfo($"[UCThiefSteal] {thief.Data.PlayerName} stole {name} from player {playerId}.");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[UCThiefSteal] {thief.Data.PlayerName} stole {name} from player {playerId}.");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[UCThiefSteal] steal failed: {e}");
                 }

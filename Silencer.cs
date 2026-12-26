@@ -198,7 +198,7 @@ namespace UnknownsCollection {
             silencedIds.Clear();
             marksLeftThisRound = TargetsPerRoundValue();
             marksAppliedThisRound = 0;
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Silencer] The Silencer is {silencer.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Silencer] The Silencer is {silencer.Data?.PlayerName}.");
         }
 
         private static void ApplySilence(byte targetId) {
@@ -208,7 +208,7 @@ namespace UnknownsCollection {
             // second charge against the budget.
             if (silencedIds.Contains(targetId)) return;
             if (marksAppliedThisRound >= TargetsPerRoundValue()) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Silencer] Ignored silence for {targetId}: round budget already spent.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Silencer] Ignored silence for {targetId}: round budget already spent.");
                 return;
             }
             marksAppliedThisRound++;
@@ -216,7 +216,7 @@ namespace UnknownsCollection {
             // Quiet, private confirmation cue for the Silencer only - the mark otherwise had no
             // feedback besides the button's own cooldown reset (mirrors Maniac's plant-confirm cue).
             if (IsLocalSilencer()) UCAssets.PlaySilencerMark();
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Silencer] {Helpers.playerById(targetId)?.Data?.PlayerName} will be muted next meeting.");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Silencer] {Helpers.playerById(targetId)?.Data?.PlayerName} will be muted next meeting.");
         }
 
         private static void ApplyClearSilences() => silencedIds.Clear();

@@ -252,7 +252,7 @@ namespace UnknownsCollection {
             graceUntil = Time.time + GraceSeconds();
             wasInMeeting = false;
             if (active) {
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Tesla] The Tesla is {tesla.Data?.PlayerName}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Tesla] The Tesla is {tesla.Data?.PlayerName}.");
                 // Local-only reveal: the generic Impostor intro card already played by this point
                 // (ApplySetTesla runs from IntroCutscene.OnDestroy / MarkFromDraft), so this is the
                 // player's only dedicated "you are THE Tesla" signal. Exact pattern of
@@ -501,7 +501,7 @@ namespace UnknownsCollection {
                         dangerLocal = false;
                         TeslaMeetingUI.ReopenForRefund();
                     }
-                    UnknownsCollectionPlugin.Logger?.LogInfo(
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                         $"[Tesla] Charge refunded - charged player {dyingTargetId} was guessed (pair refund: {inPair}).");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Tesla] guess refund failed: {e}");
@@ -560,7 +560,7 @@ namespace UnknownsCollection {
             // So does the Tesla's own death (option 1409, on by default; User 04.10.): voted out in the
             // same meeting or killed later, his charge used to run on to the end.
             if ((ChargesEndWithTesla?.getBool() ?? true) && !IsAlive(tesla)) {
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Tesla] the Tesla is dead - his charge ends.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Tesla] the Tesla is dead - his charge ends.");
                 SendClear();
                 return;
             }
@@ -598,7 +598,7 @@ namespace UnknownsCollection {
             bool rewind = (killPlus && TimeShieldUp(plus)) || (killMinus && TimeShieldUp(minus));
             if (rewind) {
                 ShieldAllows(TimeShieldUp(plus) ? plus : minus);
-                UnknownsCollectionPlugin.Logger?.LogInfo("[Tesla] discharge rewound by the Time Master's shield; both poles survive.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Tesla] discharge rewound by the Time Master's shield; both poles survive.");
                 killPlus = killMinus = false;
             }
             if (killPlus) killPlus = ShieldAllows(plus);
@@ -644,7 +644,7 @@ namespace UnknownsCollection {
                 bool ignoreMedic = IgnoresMedicShield != null && IgnoresMedicShield.getBool();
                 var result = Helpers.checkMuderAttempt(killer, victim, false, true, true, ignoreMedic);
                 if (result == MurderAttemptResult.PerformKill) return true;
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Tesla] discharge on {victim?.Data?.PlayerName} stopped by a shield ({result}).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Tesla] discharge on {victim?.Data?.PlayerName} stopped by a shield ({result}).");
                 return false;
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Tesla] shield check failed: {e}");

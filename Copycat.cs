@@ -292,7 +292,7 @@ namespace UnknownsCollection {
             // total, same as TOR's hasFakeTasks() roles (Jester, Jackal, ...).
             if (active && CopycatHasTasks != null && !CopycatHasTasks.getBool())
                 copycat.clearAllTasks();
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[Copycat] The Copycat is {copycat.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Copycat] The Copycat is {copycat.Data?.PlayerName}.");
         }
 
         private static void ApplyUseAbility(Ability ability, byte targetId) {
@@ -324,7 +324,7 @@ namespace UnknownsCollection {
             }
 
             if (usedAbilities.Add(ability))
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Copycat] Used ability {ability} (distinct used: {usedAbilities.Count}).");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Copycat] Used ability {ability} (distinct used: {usedAbilities.Count}).");
         }
 
         // ---- Camouflage / Morph: purely cosmetic setLook, applied on every client (never RpcSetColor,
@@ -480,7 +480,7 @@ namespace UnknownsCollection {
             if (learnedAbilities.Count >= max) {
                 var oldest = learnedAbilities[0];
                 learnedAbilities.RemoveAt(0);
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Copycat] Dropped oldest ability {oldest} for {ability}.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Copycat] Dropped oldest ability {oldest} for {ability}.");
                 // Losing Vent has to undo the AU-role promotion too. Without this the Copycat stays an
                 // AU Engineer, and Helpers.roleCanUseVents keeps returning true through its VANILLA
                 // branch (Data.Role.CanVent is true for Engineer) - so the vent stays fully usable
@@ -495,7 +495,7 @@ namespace UnknownsCollection {
             // FULL cooldown. A short start instead (audit 04.10.).
             if (IsLocalCopycat() && abilityButtons.TryGetValue(ability, out var learnedButton) && learnedButton != null)
                 learnedButton.Timer = Mathf.Min(learnedButton.MaxTimer, 10f);
-            UnknownsCollectionPlugin.Logger?.LogInfo($"[Copycat] Learned ability {ability} (known: {learnedAbilities.Count}).");
+            RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Copycat] Learned ability {ability} (known: {learnedAbilities.Count}).");
 
             // The native Impostor vent button only shows for AU roles it considers vent-capable. A Copycat
             // is an AU Crewmate, so roleCanUseVents alone grants no button. Mirror exactly what TOR does for
@@ -537,7 +537,7 @@ namespace UnknownsCollection {
                 if (copycat.Data.Role.Role != RoleTypes.Engineer) return;
                 copycat.RpcSetRole(ventPromotionPrevRole);
                 copycat.CoSetRole(ventPromotionPrevRole, true);
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Copycat] Vent ability dropped - AU role restored to {ventPromotionPrevRole}.");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Copycat] Vent promotion revoke failed: {e}");
@@ -1092,7 +1092,7 @@ namespace UnknownsCollection {
                     foreach (var w in EndGameResult.CachedWinners)
                         if (UCWinners.IsSameWinner(w, p.Data)) return; // already a winner
                     EndGameResult.CachedWinners.Add(new CachedPlayerData(p.Data));
-                    UnknownsCollectionPlugin.Logger?.LogInfo("[Copycat] Copycat wins with the winners!");
+                    RoundLog.Info(UnknownsCollectionPlugin.Logger, "[Copycat] Copycat wins with the winners!");
                 } catch (Exception e) {
                     UnknownsCollectionPlugin.Logger?.LogError($"[Copycat] OnGameEnd failed: {e}");
                 }

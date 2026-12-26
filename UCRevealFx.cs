@@ -54,7 +54,7 @@ namespace UnknownsCollection {
                 var self = PlayerControl.LocalPlayer;
                 if (self == null) return;
                 Helpers.showFlash(Gold, 0.6f);
-                UCAssets.PlayUcReveal();
+                if (!StreamPrivate.MuteSound) UCAssets.PlayUcReveal();
                 Spawn(self.GetTruePosition());
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogWarning($"[UCRevealFx] PlayReveal failed: {e.Message}");
@@ -65,6 +65,7 @@ namespace UnknownsCollection {
             try {
                 const int count = 14;
                 var go = UCFx.NewFxRoot("UCRevealFx", at);
+                StreamPrivate.Hide(go);
                 var parts = UCFx.MakeParts(go, count, i => (i % 3 == 0) ? UCFx.Streak : UCFx.Dot);
                 var e = new Effect {
                     go = go,

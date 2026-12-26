@@ -103,7 +103,7 @@ namespace UnknownsCollection {
             carrier = id == byte.MaxValue ? null : Helpers.playerById(id);
             active = carrier != null;
             hasLast = false;
-            if (active) UnknownsCollectionPlugin.Logger?.LogInfo($"[MuddyBoots] Muddy boots on {carrier.Data?.PlayerName}.");
+            if (active) RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[MuddyBoots] Muddy boots on {carrier.Data?.PlayerName}.");
             if (active && PlayerControl.LocalPlayer != null && carrier.PlayerId == PlayerControl.LocalPlayer.PlayerId)
                 UCRevealFx.PlayReveal();
         }

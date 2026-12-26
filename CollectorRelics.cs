@@ -60,7 +60,7 @@ namespace UnknownsCollection {
                 Clear();
                 for (int i = 0; i < positions.Count; i++)
                     SpawnOne(i, positions[i]);
-                UnknownsCollectionPlugin.Logger?.LogInfo($"[Collector] {relics.Count} relics spawned.");
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, $"[Collector] {relics.Count} relics spawned.");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Collector] relic spawn failed: {e}");
             }
@@ -102,7 +102,7 @@ namespace UnknownsCollection {
 
                 SetAlpha(r, 0f); // invisible until Tick decides
                 relics.Add(r);
-                UnknownsCollectionPlugin.Logger?.LogInfo(
+                RoundLog.Info(UnknownsCollectionPlugin.Logger, 
                     $"[Collector] relic {id} at ({r.pos.x:F1}, {r.pos.y:F1}) room={RoomNameAt(r.pos)}");
             } catch (Exception e) {
                 UnknownsCollectionPlugin.Logger?.LogError($"[Collector] relic spawn failed: {e}");

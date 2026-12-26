@@ -101,7 +101,7 @@ namespace UnknownsCollection {
             for (int i = 0; i < 40; i++)
                 foreach (var p in (List<UnityEngine.Vector2>)Call(typeof(Collector), "PickRelicPositions", 6)) { all++; if (test != null && !test(p)) bad++; }
             Check(all >= 200 && bad == 0, $"map {Maps[map]}: test built in {built} ms; relics: {all} spots in 40 draws, {bad} out of reach, {clock.ElapsedMilliseconds / 40f:0.0} ms a draw");
-            object g = typeof(Sleepwalker).GetMethod("BuildReach", All).Invoke(null, new object[] { ShipStatus.Instance, true });
+            object g = typeof(Sleepwalker).GetMethod("BuildReach", All).Invoke(null, new object[] { ShipStatus.Instance });
             int w = (int)Get(g.GetType(), "W", g), h = (int)Get(g.GetType(), "H", g);
             var hit = (bool[])Get(g.GetType(), "Hit", g);
             var min = (Vector2)Get(g.GetType(), "Min", g);

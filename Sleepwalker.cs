@@ -376,43 +376,33 @@ namespace UnknownsCollection {
             }
         }
 
-        // doors: colliders that count as open (null: none)
-        private static bool Solid(Vector2 p, float r, HashSet<IntPtr> doors = null) {
+        private static bool Solid(Vector2 p, float r) {
             var hits = Physics2D.OverlapCircleAll(p, r, Constants.ShipAndObjectsMask);
-            if (hits != null) foreach (var h in hits) if (h != null && !h.isTrigger && (doors == null || !doors.Contains(h.Pointer))) return true;
+            if (hits != null) foreach (var h in hits) if (h != null && !h.isTrigger) return true;
             return false;
         }
 
-        private static bool Blocked(Vector2 a, Vector2 b, HashSet<IntPtr> doors = null) {
+        private static bool Blocked(Vector2 a, Vector2 b) {
             var hits = Physics2D.LinecastAll(a, b, Constants.ShipAndObjectsMask);
-            if (hits != null) foreach (var h in hits) if (h.collider != null && !h.collider.isTrigger && (doors == null || !doors.Contains(h.collider.Pointer))) return true;
+            if (hits != null) foreach (var h in hits) if (h.collider != null && !h.collider.isTrigger) return true;
             return false;
         }
 
         /// <summary>For the Collector's relics: "can a player walk to this point?", worked out once from where the
         /// living players stand. Null when the map cannot be worked out (Submerged, no room data). Host, and only when
         /// needed: building it takes a moment.
-        /// Wider than the sleepwalker's own test, or whole parts of a map would stay without relics (Polus: 28 of 55
-        /// places): the open air counts too, a closed door (the decontamination of Polus and Mira) is a way through, and
-        /// the walk also starts at every vent and ladder in a room, for floors that hang together by ladder, platform or
-        /// lift only (Airship, the upper floors of our own maps).</summary>
+        /// Cautious on purpose: only places inside a room, and closed decontamination doors count as walls, so about half
+        /// of the places on Polus stay without relics. A wider version (open air, doors open, walk started at vents and
+        /// ladders too) shipped in 1.7.0 by mistake: it got outside the walls on Polus, Mira and the Airship.</summary>
         internal static Func<Vector2, bool> ReachTest() {
             var ship = ShipStatus.Instance;
             if (ship == null || SubmergedCompatibility.IsSubmerged) return null;
-            var grid = BuildReach(ship, true);
+            var grid = BuildReach(ship);
             if (grid == null) return null;
-            return p => !Solid(p, 0.3f) && grid.Contains(p);
+            return p => IsWalkable(p) && grid.Contains(p);
         }
 
-        private static HashSet<IntPtr> DoorColliders() {
-            var set = new HashSet<IntPtr>();
-            foreach (var door in UnityEngine.Object.FindObjectsOfType<OpenableDoor>())
-                if (door != null)
-                    foreach (var c in door.GetComponentsInChildren<Collider2D>(true)) if (c != null) set.Add(c.Pointer);
-            return set;
-        }
-
-        private static ReachGrid BuildReach(ShipStatus ship, bool wide = false) {
+        private static ReachGrid BuildReach(ShipStatus ship) {
             try {
                 if (ship.FastRooms == null || ship.FastRooms.Count == 0) return null;
                 bool any = false;
@@ -428,26 +418,16 @@ namespace UnknownsCollection {
                 if (g.W <= 0 || g.H <= 0 || g.W * g.H > 250000) return null;
                 g.Hit = new bool[g.W * g.H];
                 var open = new sbyte[g.W * g.H];                         // 0 unknown, 1 open, -1 solid
-                var doors = wide ? DoorColliders() : null;
                 Vector2 C(int x, int y) => g.Min + new Vector2((x + 0.5f) * ReachGrid.Cell, (y + 0.5f) * ReachGrid.Cell);
                 bool IsOpen(int x, int y) {
                     int i = y * g.W + x;
-                    if (open[i] == 0) open[i] = (sbyte)(Solid(C(x, y), 0.2f, doors) ? -1 : 1);
+                    if (open[i] == 0) open[i] = (sbyte)(Solid(C(x, y), 0.2f) ? -1 : 1);
                     return open[i] > 0;
                 }
                 var queue = new Queue<int>();
                 var seeds = new List<Vector2> { ship.MeetingSpawnCenter };
                 foreach (var pc in PlayerControl.AllPlayerControls)
                     if (pc != null && pc.Data != null && !pc.Data.IsDead && !pc.Data.Disconnected) seeds.Add(pc.GetTruePosition());
-                if (wide) {
-                    var ways = new List<Vector2>();
-                    if (ship.AllVents != null) foreach (var v in ship.AllVents) if (v != null) ways.Add(v.transform.position);
-                    foreach (var l in UnityEngine.Object.FindObjectsOfType<Ladder>()) if (l != null) ways.Add(l.transform.position);
-                    foreach (var w in ways) {
-                        if (RoomNameAt(w, true) == null) continue;       // parked outside the map
-                        for (int k = 0; k < 9; k++) seeds.Add(w + new Vector2((k % 3 - 1) * ReachGrid.Cell, (k / 3 - 1) * ReachGrid.Cell));
-                    }
-                }
                 foreach (var sp in seeds) {
                     int x = Mathf.FloorToInt((sp.x - g.Min.x) / ReachGrid.Cell), y = Mathf.FloorToInt((sp.y - g.Min.y) / ReachGrid.Cell);
                     if (x < 0 || y < 0 || x >= g.W || y >= g.H) continue;
@@ -464,7 +444,7 @@ namespace UnknownsCollection {
                         int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), ny = y + (k == 2 ? 1 : k == 3 ? -1 : 0);
                         if (nx < 0 || ny < 0 || nx >= g.W || ny >= g.H) continue;
                         int j = ny * g.W + nx;
-                        if (g.Hit[j] || !IsOpen(nx, ny) || Blocked(C(x, y), C(nx, ny), doors)) continue;
+                        if (g.Hit[j] || !IsOpen(nx, ny) || Blocked(C(x, y), C(nx, ny))) continue;
                         g.Hit[j] = true;
                         queue.Enqueue(j);
                     }

@@ -1,5 +1,9 @@
 # Unknown's Collection
 
+> **Unknown's Collection goes on in Rust: [UC-rust](https://github.com/DaUnknown-0/UC-rust).** Version 1.7.2 is the last one in C#. It fetches the Rust versions of all our
+> installed mods by itself and asks for a restart, your settings stay. If a start fails, the C# mods come back.
+> The 64-bit game (Epic Games, Microsoft Store) has no Rust version and stays on 1.7.2.
+
 A [BepInEx](https://github.com/BepInEx/BepInEx) plugin that adds **24 custom roles and 6 modifiers** to
 [The Other Roles](https://github.com/TheOtherRolesAU/TheOtherRoles) (TOR) for *Among Us*.
 
